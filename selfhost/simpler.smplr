@@ -388,7 +388,9 @@ main(sys) {
   sys.screen.print("long y_text(long yp, long i, long n, long line) { SBytes* y = y_need(yp, i, n, line, \"textAt\"); char* r = (char*)gc_atomic(n + 1); long o = 0; for (long k = 0; k < n; k++) { unsigned char v = y->data[i + k]; if (v == 0) break; r[o++] = (char)v; } r[o] = 0; return (long)(intptr_t)r; }")
   sys.screen.print("long y_int(long yp, long i, long n, long line) { if (n < 1 || n > 8) { fprintf(stderr, \"%s: intAt reads 1 to 8 bytes, got %ld\\n\", simpler_at(line), n); exit(1); } SBytes* y = y_need(yp, i, n, line, \"intAt\"); unsigned long u = 0; for (long k = n - 1; k >= 0; k--) u = (u << 8) | y->data[i + k]; return (long)u; }")
   sys.screen.print("long y_float(long yp, long i, long line) { SBytes* y = y_need(yp, i, 8, line, \"floatAt\"); unsigned long u = 0; for (long k = 7; k >= 0; k--) u = (u << 8) | y->data[i + k]; return (long)u; }")
-  sys.screen.print("long simpler_writebytes(long path, long lp, long line) { SList* l = (SList*)(intptr_t)lp; for (long k = 0; k < l->len; k++) if (l->data[k] < 0 || l->data[k] > 255) { fprintf(stderr, \"%s: a byte is a number from 0 to 255, but place %ld has %ld\\n\", simpler_at(line), k, l->data[k]); exit(1); } if (simpler_would(\"write\", (const char*)(intptr_t)path, 0, 0)) return 0; simpler_keep((const char*)(intptr_t)path); FILE* f = fopen((const char*)(intptr_t)path, \"wb\"); if (f) { for (long k = 0; k < l->len; k++) fputc((int)l->data[k], f); fclose(f); } return 0; }")
+  sys.screen.print("long simpler_writebytes(long path, long lp, long line, const char* mode) { SList* l = (SList*)(intptr_t)lp; for (long k = 0; k < l->len; k++) if (l->data[k] < 0 || l->data[k] > 255) { fprintf(stderr, \"%s: a byte is a number from 0 to 255, but place %ld has %ld\\n\", simpler_at(line), k, l->data[k]); exit(1); } if (simpler_would(mode[0] == 'a' ? \"append to\" : \"write\", (const char*)(intptr_t)path, 0, 0)) return 0; simpler_keep((const char*)(intptr_t)path); FILE* f = fopen((const char*)(intptr_t)path, mode); if (f) { for (long k = 0; k < l->len; k++) fputc((int)l->data[k], f); fclose(f); } return 0; }")
+  sys.screen.print("long y_slicec(long yp, long a, long b, long line) { SBytes* y = (SBytes*)(intptr_t)yp; if (a < 0 || b > y->len) { fprintf(stderr, \"%s: slice %ld to %ld, but there are %ld bytes\\n\", simpler_at(line), a, b, y->len); exit(1); } if (b < a) b = a; SBytes* r = (SBytes*)malloc(sizeof(SBytes)); r->len = b - a; r->data = (unsigned char*)gc_atomic((size_t)r->len + 1); memcpy(r->data, y->data + a, (size_t)r->len); return (long)(intptr_t)r; }")
+  sys.screen.print("long simpler_writey(long path, long yp, const char* mode) { SBytes* y = (SBytes*)(intptr_t)yp; if (simpler_would(mode[0] == 'a' ? \"append to\" : \"write\", (const char*)(intptr_t)path, 0, 0)) return 0; simpler_keep((const char*)(intptr_t)path); FILE* f = fopen((const char*)(intptr_t)path, mode); if (f) { if (y->len > 0) fwrite(y->data, 1, (size_t)y->len, f); fclose(f); } return 0; }")
   sys.screen.print("static SList* b_need(long lp, long i, long n, long line, const char* what) { SList* l = (SList*)(intptr_t)lp; if (i < 0 || n < 0 || i + n > l->len) { fprintf(stderr, \"%s: %s wants %ld bytes from place %ld, but the list has %ld\\n\", simpler_at(line), what, n, i, l->len); exit(1); } return l; }")
   sys.screen.print("// A text is a C string, so the character with number 0 is kept inside it as the two bytes 192 128. It becomes a real 0 byte again where a text leaves the program, and a 0 byte read in becomes those two bytes.")
   sys.screen.print("static int simpler_puts(const char* s, FILE* f) { if (!strchr(s, 192)) return fputs(s, f); for (; *s; s++) { if ((unsigned char)s[0] == 192 && (unsigned char)s[1] == 128) { fputc(0, f); s++; } else fputc(*s, f); } return 0; }")
@@ -1546,6 +1548,9 @@ whatMethod(recv : Expr, name : Str, args : List[Expr], fn : Str, w : What, sigs 
     }
     if name == "writeBytes" {
       whatAdd(w, "files", "writes bytes to ".concat(whatPath(args.at(0))), fn)
+    }
+    if name == "appendBytes" {
+      whatAdd(w, "files", "adds bytes to ".concat(whatPath(args.at(0))), fn)
     }
     if name == "append" {
       whatAdd(w, "files", "adds to ".concat(whatPath(args.at(0))), fn)
@@ -5156,7 +5161,7 @@ effExpr(e : Expr, used : List[Str], ctx : Ctx) : Int !Mut {
 }
 
 effMethodE(recv : Expr, name : Str, args : List[Expr], used : List[Str], ctx : Ctx) : Int !Mut {
-  if (name == "print") || (name == "part") || (name == "error") || (name == "fetchWith") || (name == "readBytes") || (name == "writeBytes") {
+  if (name == "print") || (name == "part") || (name == "error") || (name == "fetchWith") || (name == "readBytes") || (name == "writeBytes") || (name == "appendBytes") {
     used.push("IO")
   }
   if (name == "send") || (name == "run") || (name == "status") || (name == "start") || (name == "try") || (name == "feed") || (name == "output") || (name == "fetch") || (name == "post") || (name == "reach") || (name == "request") || (name == "reply") || (name == "drive") || (name == "press") || (name == "shown") || (name == "end") {
@@ -6070,7 +6075,7 @@ capNeed(name : Str) : Str {
   if (name == "print") || (name == "part") || (name == "error") {
     r = "Screen"
   }
-  if (name == "read").or(name == "write").or(name == "readBytes").or(name == "writeBytes").or(name == "append").or(name == "list").or(name == "exists").or(name == "wait").or(name == "rename").or(name == "delete") {
+  if (name == "read").or(name == "write").or(name == "readBytes").or(name == "writeBytes").or(name == "appendBytes").or(name == "append").or(name == "list").or(name == "exists").or(name == "wait").or(name == "rename").or(name == "delete") {
     r = "Files"
   }
   if name == "send" {
@@ -6158,7 +6163,7 @@ checkMethod(t : Str, name : Str, args : List[Expr], ctx : Ctx) : Int !Mut {
     if isNumType(t) && isTextMethod(name) {
       failAt(t.concat(" has no method ").concat(name), ctx)
     }
-    if (t == "Bytes") && (name != "at") && (name != "intAt") && (name != "floatAt") && (name != "textAt") && (name != "findByte") {
+    if (t == "Bytes") && (name != "at") && (name != "intAt") && (name != "floatAt") && (name != "textAt") && (name != "findByte") && (name != "slice") {
       failAt("Bytes has length, at(i), intAt(i, n), floatAt(i), textAt(i, n) and findByte(n, from); no ".concat(name), ctx)
     }
     if (name == "at") && (args.length == 1) {
@@ -6205,9 +6210,10 @@ checkMethod(t : Str, name : Str, args : List[Expr], ctx : Ctx) : Int !Mut {
         }
       }
     }
-    if (name == "writeBytes") && (args.length == 2) {
-      if exprType(args.at(1), ctx) != "List[Int]" {
-        failAt("writeBytes takes a path and a List[Int] of bytes, got ".concat(exprType(args.at(1), ctx)), ctx)
+    if ((name == "writeBytes") || (name == "appendBytes")) && (args.length == 2) {
+      bt = exprType(args.at(1), ctx)
+      if (bt != "List[Int]") && (bt != "Bytes") {
+        failAt(name.concat(" takes a path and Bytes or a List[Int] of bytes, got ").concat(bt), ctx)
       }
     }
     if ((name == "print") || (name == "part") || (name == "error")) && (args.length == 1) {
@@ -6273,7 +6279,7 @@ methodArgs(name : Str) : Int {
   if isTextMethod(name) || (name == "print") || (name == "read") || (name == "list") || (name == "exists") || (name == "wait") || (name == "sleep") || (name == "delete") || (name == "remove") || (name == "bitAnd") || (name == "bitOr") || (name == "bitXor") || (name == "shl") || (name == "shr") || (name == "fetch") || (name == "reach") || (name == "part") || (name == "error") || (name == "atan2") || (name == "pow") || (name == "atan2_c") || (name == "pow_c") || (name == "readBytes") || (name == "floatAt") || (name == "secsOf") || (name == "date") || (name == "var") || (name == "mod") || (name == "atan2") || (name == "get") || (name == "has") || (name == "ge") || (name == "le") || (name == "and") || (name == "or") || (name == "send") || (name == "request") || (name == "end") || (name == "parallel") {
     r = 1
   }
-  if (name == "setVar") || (name == "slice") || (name == "replace") || (name == "write") || (name == "append") || (name == "rename") || (name == "set") || (name == "run") || (name == "status") || (name == "start") || (name == "try") || (name == "post") || (name == "fetchWith") || (name == "dateAs") || (name == "writeBytes") || (name == "textAt") || (name == "intAt") || (name == "findByte") || (name == "reReplace") || (name == "reply") || (name == "drive") || (name == "press") || (name == "shown") {
+  if (name == "setVar") || (name == "slice") || (name == "replace") || (name == "write") || (name == "append") || (name == "rename") || (name == "set") || (name == "run") || (name == "status") || (name == "start") || (name == "try") || (name == "post") || (name == "fetchWith") || (name == "dateAs") || (name == "writeBytes") || (name == "appendBytes") || (name == "textAt") || (name == "intAt") || (name == "findByte") || (name == "reReplace") || (name == "reply") || (name == "drive") || (name == "press") || (name == "shown") {
     r = 2
   }
   if (name == "feed") || (name == "output") || (name == "send") {
@@ -6338,6 +6344,9 @@ emitMethod0(recv : Expr, name : Str, args : List[Expr], ctx : Ctx) : Str !Mut {
     cut = "s_slicec("
     if isListType(t) {
       cut = "l_slicec("
+    }
+    if t == "Bytes" {
+      cut = "y_slicec("
     }
     wantType(args.at(0), "Int", name, ctx)
     wantType(args.at(1), "Int", name, ctx)
@@ -6480,9 +6489,18 @@ emitMethod0(recv : Expr, name : Str, args : List[Expr], ctx : Ctx) : Str !Mut {
     mayCheck(args.at(0), ctx.sigs.reads, "read", "reads", ctx)
     r = "simpler_readbytes((const char*)(intptr_t)simpler_may(".concat(emitExpr(args.at(0), ctx)).concat(", simpler_rd, ").concat(ln).concat(", \"read\"))")
   }
-  if name == "writeBytes" {
+  if (name == "writeBytes") || (name == "appendBytes") {
     mayCheck(args.at(0), ctx.sigs.writes, "write", "writes", ctx)
-    r = "simpler_writebytes(simpler_may(".concat(emitExpr(args.at(0), ctx)).concat(", simpler_wr, ").concat(ln).concat(", \"write\"), ").concat(emitExpr(args.at(1), ctx)).concat(", ").concat(ln).concat(")")
+    mode = "\"wb\""
+    if name == "appendBytes" {
+      mode = "\"ab\""
+    }
+    path = "simpler_may(".concat(emitExpr(args.at(0), ctx)).concat(", simpler_wr, ").concat(ln).concat(", \"write\")")
+    if exprType(args.at(1), ctx) == "Bytes" {
+      r = "simpler_writey(".concat(path).concat(", ").concat(emitExpr(args.at(1), ctx)).concat(", ").concat(mode).concat(")")
+    } else {
+      r = "simpler_writebytes(".concat(path).concat(", ").concat(emitExpr(args.at(1), ctx)).concat(", ").concat(ln).concat(", ").concat(mode).concat(")")
+    }
   }
   if name == "findByte" {
     r = "y_find(".concat(recvC).concat(", ").concat(emitExpr(args.at(0), ctx)).concat(", ").concat(emitExpr(args.at(1), ctx)).concat(")")
@@ -6903,7 +6921,7 @@ methodRet(recv : Expr, name : Str, ctx : Ctx) : Str !Mut {
   }
   if name == "slice" {
     r = "Str"
-    if isListType(exprType(recv, ctx)) {
+    if isListType(exprType(recv, ctx)) || (exprType(recv, ctx) == "Bytes") {
       r = exprType(recv, ctx)
     }
   }

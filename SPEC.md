@@ -306,6 +306,7 @@ arguments. Dispatch is by the receiver's static type.
 | `s.bytes` | `List[Int]` | the bytes of `s`, each 0 to 255 |
 | `b.intAt(i, n)` | `Int` | on `Bytes` or a `List[Int]` of bytes: the whole number in the `n` bytes (1 to 8) from place `i`, lowest byte first; 8 bytes give a number with a sign |
 | `b.findByte(n, from)` | `Int` | on `Bytes`: the place of the next byte `n` at or after `from`, or -1 |
+| `b.slice(from, to)` | `Bytes` | on `Bytes`: the bytes from place `from` up to `to`, as new `Bytes`; stops the program past the end |
 | `b.floatAt(i)` | `Float` | the Float in the 8 bytes from place `i` |
 | `b.textAt(i, n)` | `Str` | the `n` bytes from place `i` as a text, up to a 0 byte |
 | `s.upper`, `s.lower` | `Str` | the letters a to z in capitals or in small letters |
@@ -394,7 +395,8 @@ nothing at runtime.
 | `sys.screen.error(text)` | — | `!IO` | print a line to stderr; the program goes on |
 | `sys.files.read(path)?` | `Str` | `!IO !Fail` | whole file as a string (`""` if it cannot be read) |
 | `sys.files.readBytes(path)` | `Bytes` | `!IO` | whole file as bytes, one byte of memory each (empty if it cannot be read); needs a `reads` line. `Bytes` has `b.length` and `b.at(i)` (0 to 255) and cannot be changed, looped over or printed |
-| `sys.files.writeBytes(path, bytes)` | — | `!IO` | writes the bytes; stops the program, with nothing written, if a number is outside 0 to 255; needs a `writes` line |
+| `sys.files.writeBytes(path, bytes)` | — | `!IO` | writes `Bytes`, or a `List[Int]` of bytes; stops the program, with nothing written, if a number in the list is outside 0 to 255; needs a `writes` line |
+| `sys.files.appendBytes(path, bytes)` | — | `!IO` | the same, added to the end of the file |
 | `sys.files.write(path, text)` | — | `!IO` | write `text` to `path` (truncates) |
 | `sys.files.append(path, text)` | — | `!IO` | add `text` to the end of `path` |
 | `sys.files.list(dir)` | `List[Str]` | `!IO` | the names in a folder, sorted; a folder's name ends in `/`; empty if it cannot be listed |

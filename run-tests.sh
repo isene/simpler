@@ -2363,6 +2363,28 @@ if [ "$bytesout" = 'bytes4.smplr:11: Bytes cannot be printed; print a part with 
     bytesout="$( cd "$TMP/mod" && SIMPLERC="$TMP/seedc" XDG_CACHE_HOME="$TMP/cache" "$OLDPWD/simpler" run bytes4.smplr 2>&1 | tr '\n' '~' )"
     if [ "$bytesout" = '122~11~hi256~' ]; then ok; else nope "the Bytes type and a list of bytes (got: $bytesout)"; fi
 else nope "printing Bytes (got: $bytesout)"; fi
+cat > "$TMP/mod/bytes5.smplr" <<'BYTES'
+reads "./"
+writes "./"
+main(sys) {
+  b = sys.files.readBytes("in.bin")
+  sys.files.writeBytes("c.bin", b)
+  sys.files.appendBytes("c.bin", b.slice(25, 29))
+  sys.files.appendBytes("c.bin", [10])
+  c = sys.files.readBytes("c.bin")
+  sys.screen.print(c.length)
+  sys.screen.print(c.slice(31, 35).textAt(0, 4))
+  sys.screen.print(b.slice(3, 3).length)
+  sys.screen.print(b.slice(0, 40).length)
+}
+BYTES
+bytesout="$( cd "$TMP/mod" && SIMPLERC="$TMP/seedc" XDG_CACHE_HOME="$TMP/cache" "$OLDPWD/simpler" run bytes5.smplr 2>/dev/null | tr '\n' '~'; cmp -n 31 in.bin c.bin && echo same )"
+if [ "$bytesout" = '36~håi~0~same' ]; then ok; else nope "writeBytes and appendBytes take Bytes, and Bytes.slice (got: $bytesout)"; fi
+bytesout="$( cd "$TMP/mod" && SIMPLERC="$TMP/seedc" XDG_CACHE_HOME="$TMP/cache" "$OLDPWD/simpler" run bytes5.smplr 2>&1 >/dev/null )"
+if [ "$bytesout" = 'bytes5.smplr:12: slice 0 to 40, but there are 31 bytes' ]; then ok; else nope "a slice past the end of Bytes (got: $bytesout)"; fi
+printf 'writes "./"\nmain(sys) {\n  sys.files.appendBytes("x.bin", "text")\n}\n' > "$TMP/mod/bytes6.smplr"
+bytesout="$( cd "$TMP/mod" && SIMPLERC="$TMP/seedc" XDG_CACHE_HOME="$TMP/cache" "$OLDPWD/simpler" run bytes6.smplr 2>&1; ls x.bin 2>/dev/null )"
+if [ "$bytesout" = 'bytes6.smplr:3: appendBytes takes a path and Bytes or a List[Int] of bytes, got Str' ]; then ok; else nope "appendBytes refuses a text (got: $bytesout)"; fi
 
 # Patterns: reTest, reFind, reAll, reReplace and reSplit, and a backslash that stays in a text.
 cat > "$TMP/mod/re.smplr" <<'REGEX'
@@ -2684,6 +2706,7 @@ refuse_run "exists" secret.txt 'sys.screen.print("there:" + sys.files.exists(t).
 refuse_run "write a new file" new.txt 'sys.files.write(t, "x")' '[ ! -e new.txt ]'
 refuse_run "write over a file" secret.txt 'sys.files.write(t, "x")' "$rf_secret"
 refuse_run "writeBytes" new.txt 'sys.files.writeBytes(t, "x".bytes)' '[ ! -e new.txt ]'
+refuse_run "appendBytes" secret.txt 'sys.files.appendBytes(t, "x".bytes)' "$rf_secret"
 refuse_run "append" secret.txt 'sys.files.append(t, "x")' "$rf_secret"
 refuse_run "rename to a new name" moved.txt 'sys.files.rename("ok.txt", t)' '[ ! -e moved.txt ] && [ -e ok.txt ]'
 refuse_run "rename a file away" secret.txt 'sys.files.rename(t, "ok.txt")' "$rf_secret"
