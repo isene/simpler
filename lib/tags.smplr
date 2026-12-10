@@ -1,0 +1,288 @@
+// tags: give each item tags, then find and group the items by tag.
+// tags knows only the ids of your items; keep the items themselves in your own Map.
+// t = tags.new(), then tags.tag(t, "1", "home") and tags.with(t, "home").
+// A tree is a loop: for each name in tags.names(t), print tags.with(t, name) under it.
+
+// The tags of a set of items. Make one with new() or parse(text).
+Tags = type {
+  order : List[Str]
+  given : Map[List[Str]]
+  seen : List[Str]
+  cover : Map[List[Str]]
+  allowed : List[Str]
+}
+
+// A new set of tags, with no items in it.
+new() : Tags {
+  order : List[Str] = []
+  given : Map[List[Str]] = Map()
+  seen : List[Str] = []
+  cover : Map[List[Str]] = Map()
+  allowed : List[Str] = []
+  Tags(order = order, given = given, seen = seen, cover = cover, allowed = allowed)
+}
+
+has_item(xs : List[Str], x : Str) : Bool {
+  for y in xs {
+    if y == x {
+      return true
+    }
+  }
+  false
+}
+
+copy(xs : List[Str]) : List[Str] {
+  out : List[Str] = []
+  for x in xs {
+    out.push(x)
+  }
+  out
+}
+
+check(t : Tags, name : Str) {
+  // stops the program on a tag that cannot be kept, or one outside the list given to only
+  if name == "" || name.contains(",") || name.contains("\t") || name.contains("\n") {
+    fail("tags: \"" + name + "\" cannot be a tag; a tag is not empty and has no comma, tab or new line")
+  }
+  if t.allowed.length > 0 && !has_item(t.allowed, name) {
+    fail("tags: \"" + name + "\" is not in the list of tags given to only")
+  }
+}
+
+known(t : Tags, id : Str) {
+  // makes the item id known, with no tags yet
+  if id.contains("\t") || id.contains("\n") {
+    fail("tags: an id has no tab or new line")
+  }
+  if !t.given.has(id) {
+    fresh : List[Str] = []
+    t.given.set(id, fresh)
+    t.order.push(id)
+  }
+}
+
+// The short list of tags this set may use. From now on, any other tag stops the program
+// at its line, so "Home" and "home" never both creep in.
+only(t : Tags, list : List[Str]) {
+  for name in list {
+    t.allowed.push(name)
+  }
+  for name in t.allowed {
+    check(t, name)
+  }
+  for name in t.seen {
+    check(t, name)
+  }
+}
+
+// Lets the tag big stand for the tag small too: with(t, big) then also finds the items tagged small.
+// "todo" may cover both "home" and "work". A loop of covers is followed once.
+covers(t : Tags, big : Str, small : Str) {
+  check(t, big)
+  check(t, small)
+  if !t.cover.has(big) {
+    fresh : List[Str] = []
+    t.cover.set(big, fresh)
+  }
+  smalls = t.cover.get(big)
+  if !has_item(smalls, small) {
+    smalls.push(small)
+  }
+}
+
+// Gives the item id the tag.
+tag(t : Tags, id : Str, name : Str) {
+  check(t, name)
+  known(t, id)
+  mine = t.given.get(id)
+  if !has_item(mine, name) {
+    mine.push(name)
+  }
+  if !has_item(t.seen, name) {
+    t.seen.push(name)
+  }
+}
+
+// Takes the tag off the item id. The item stays, with the tags it has left.
+untag(t : Tags, id : Str, name : Str) {
+  check(t, name)
+  if t.given.has(id) {
+    mine = t.given.get(id)
+    i = 0
+    while i < mine.length {
+      if mine.at(i) == name {
+        mine.remove(i)
+      } else {
+        i = i + 1
+      }
+    }
+  }
+}
+
+spread(t : Tags, name : Str) : List[Str] {
+  // the tag and every tag it covers, each once
+  out : List[Str] = [name]
+  i = 0
+  while i < out.length {
+    if t.cover.has(out.at(i)) {
+      for small in t.cover.get(out.at(i)) {
+        if !has_item(out, small) {
+          out.push(small)
+        }
+      }
+    }
+    i = i + 1
+  }
+  out
+}
+
+any_of(mine : List[Str], want : List[Str]) : Bool {
+  for name in mine {
+    if has_item(want, name) {
+      return true
+    }
+  }
+  false
+}
+
+// The ids of the items that have the tag, or a tag it covers, in the order they were first tagged.
+with(t : Tags, name : Str) : List[Str] {
+  check(t, name)
+  want = spread(t, name)
+  out : List[Str] = []
+  for id in t.order {
+    if any_of(t.given.get(id), want) {
+      out.push(id)
+    }
+  }
+  out
+}
+
+// The ids of the items that have every tag in the list, in the order they were first tagged.
+with_all(t : Tags, list : List[Str]) : List[Str] {
+  wants : List[List[Str]] = []
+  for name in list {
+    check(t, name)
+    wants.push(spread(t, name))
+  }
+  out : List[Str] = []
+  for id in t.order {
+    mine = t.given.get(id)
+    every = true
+    for want in wants {
+      if !any_of(mine, want) {
+        every = false
+      }
+    }
+    if every {
+      out.push(id)
+    }
+  }
+  out
+}
+
+// The tags on the item id, in the order it got them. Empty for an id never tagged.
+of(t : Tags, id : Str) : List[Str] {
+  out : List[Str] = []
+  if t.given.has(id) {
+    out = copy(t.given.get(id))
+  }
+  out
+}
+
+// The ids of all items, in the order they were first tagged.
+ids(t : Tags) : List[Str] {
+  copy(t.order)
+}
+
+// The tags: the list given to only, in its order, or else each tag used so far, in the order first used.
+names(t : Tags) : List[Str] {
+  if t.allowed.length > 0 {
+    copy(t.allowed)
+  } else {
+    copy(t.seen)
+  }
+}
+
+// The tags as text to keep in a file: one line for each item, its id, a tab, then its tags
+// with ", " between. parse(text) gives them back. Call only and covers again after parse.
+text(t : Tags) : Str {
+  lines : List[Str] = []
+  for id in t.order {
+    lines.push(id + "\t" + t.given.get(id).join(", "))
+  }
+  if lines.length == 0 {
+    return ""
+  }
+  lines.join("\n") + "\n"
+}
+
+// The tags in text that text(t) wrote. A line with no tab is an item with no tags.
+parse(s : Str) : Tags {
+  t = new()
+  for line in s.split("\n") {
+    if line != "" {
+      parts = line.split("\t")
+      known(t, parts.at(0))
+      if parts.length > 1 && parts.at(1) != "" {
+        for name in parts.at(1).split(", ") {
+          tag(t, parts.at(0), name)
+        }
+      }
+    }
+  }
+  t
+}
+
+test_tree() {
+  t = new()
+  only(t, ["todo", "home", "work", "urgent"])
+  covers(t, "todo", "home")
+  covers(t, "todo", "work")
+  tag(t, "1", "home")
+  tag(t, "2", "work")
+  tag(t, "2", "urgent")
+  tag(t, "2", "urgent")
+  assert(with(t, "todo").join(",") == "1,2")
+  assert(with(t, "urgent").join(",") == "2")
+  assert(with_all(t, ["todo", "urgent"]).join(",") == "2")
+  assert(with_all(t, ["home", "urgent"]).length == 0)
+  assert(of(t, "2").join(",") == "work,urgent")
+  assert(of(t, "9").length == 0)
+  assert(names(t).join(",") == "todo,home,work,urgent")
+  untag(t, "2", "urgent")
+  assert(with(t, "urgent").length == 0)
+  assert(ids(t).join(",") == "1,2")
+}
+
+test_order() {
+  t = new()
+  tag(t, "b", "x")
+  tag(t, "a", "y")
+  tag(t, "b", "y")
+  assert(with(t, "y").join(",") == "b,a")
+  assert(names(t).join(",") == "x,y")
+}
+
+test_loop() {
+  t = new()
+  covers(t, "a", "b")
+  covers(t, "b", "a")
+  tag(t, "1", "b")
+  assert(with(t, "a").join(",") == "1")
+}
+
+test_text() {
+  t = new()
+  tag(t, "1", "home")
+  tag(t, "2", "work")
+  tag(t, "2", "urgent")
+  tag(t, "3", "home")
+  untag(t, "3", "home")
+  s = text(t)
+  assert(s == "1\thome\n2\twork, urgent\n3\t\n")
+  back = parse(s)
+  assert(text(back) == s)
+  assert(with(back, "urgent").join(",") == "2")
+  assert(text(new()) == "")
+}

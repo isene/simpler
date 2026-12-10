@@ -765,6 +765,29 @@ function that is handed a pane can draw in that pane and nowhere else it was
 not given. The older `crust` module (the terminal handed beside the pane)
 stays for programs written with it.
 
+`tags` comes with simpler too: it gives items tags and finds them by tag.
+It knows only the ids of the items; the items stay in the program's own `Map`.
+
+```
+uses "tags"
+
+main(sys) {
+  tasks : Map[Str] = Map()
+  t = tags.new()
+  tags.only(t, ["todo", "home", "work"])   // any other tag stops the program
+  tags.covers(t, "todo", "home")            // todo finds what home finds
+  tags.covers(t, "todo", "work")
+  tasks.set("1", "Buy milk")
+  tags.tag(t, "1", "home")
+  for name in tags.names(t) {                // a tree is a loop over the tags
+    sys.screen.print(name)
+    for id in tags.with(t, name) {
+      sys.screen.print("  " + tasks.get(id))
+    }
+  }
+}
+```
+
 Under `tui` is the module `screen`, a smaller castle: the whole terminal as
 one thing with properties (`rows`, `cols`, `fg`, `bg`). Every pane has it as
 `p.scr`. A pane whose `fg` or `bg` is `""` takes the screen's, so

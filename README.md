@@ -152,7 +152,7 @@ simpler build hello.smplr      # make the program file ./hello
 simpler test hello.smplr       # run its test_ functions
 simpler prompt                 # the one page to give an AI that writes Simpler
 simpler prompt regex json      # the page with parts added: regex json bytes net screen programs, or all
-simpler prompt tui             # the page with a module added (tui, opts, astro)
+simpler prompt tui             # the page with a module added (tui, opts, astro, tags)
 ```
 
 **Modules.** `uses "tui"` at the top of a program brings in `tui.smplr`:
@@ -176,6 +176,10 @@ happens in a year. Its numbers are
 checked against [PyEphem](https://rhodesmill.org/pyephem/), which shares no code
 with it: places agree within 0.01 degrees, and all of 1,620 rise, transit and
 set times within 1.1 minutes.
+[`lib/tags.smplr`](lib/tags.smplr) is the fourth: give items tags, then find
+and group them by tag. A tag may stand for other tags (`todo` covers `home` and
+`work`), and a short list of tags stops a typo such as `Home` at its line.
+A tree is a loop over the tags, so the same items can be shown many ways.
 
 What goes on underneath:
 

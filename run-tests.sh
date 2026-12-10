@@ -1810,6 +1810,12 @@ if [ "$errout" = 'a~c~b
 nouses.smplr:2: no variable named zork; if it is a module, put  uses "zork"  at the top' ]; then ok; else nope "screen.error and the uses hint (got: $errout)"; fi
 # opts, the module for options on the command line: its own tests, and the page with a part and a module.
 if ( SIMPLERC="$TMP/seedc" ./simpler test lib/opts.smplr 2>&1 | grep -q '^2/2 passed' ) && ( ./simpler prompt regex opts | grep -qF 'parse(argv : List[Str]' ) && ( ./simpler prompt regex opts | grep -qF 's.reTest(p)' ); then ok; else nope "the opts module and its page"; fi
+# tags: its own tests, its page without the helpers, a tree printed from the tags,
+# and a tag outside the short list stops the program.
+printf 'uses "tags"\nmain(sys) {\n  tasks : Map[Str] = Map()\n  t = tags.new()\n  tags.only(t, ["todo", "home", "work", "urgent"])\n  tags.covers(t, "todo", "home")\n  tags.covers(t, "todo", "work")\n  tasks.set("1", "Milk")\n  tags.tag(t, "1", "home")\n  tasks.set("2", "Bill")\n  tags.tag(t, "2", "work")\n  tags.tag(t, "2", "urgent")\n  for name in tags.names(t) {\n    sys.screen.print(name + ": " + tags.with(t, name).join(","))\n  }\n  tags.tag(t, "1", "Home")\n  sys.screen.print("not reached")\n}\n' > "$TMP/mod/tg.smplr"
+tgout="$( cd "$TMP/mod" && SIMPLERC="$TMP/seedc" XDG_CACHE_HOME="$TMP/cache" "$OLDPWD/simpler" run tg.smplr 2>&1; echo "rc $?" )"
+tgwant="$(printf 'todo: 1,2\nhome: 1\nwork: 2\nurgent: 2\ntags: "Home" is not in the list of tags given to only\nrc 1')"
+if ( SIMPLERC="$TMP/seedc" ./simpler test lib/tags.smplr 2>&1 | grep -q '^4/4 passed' ) && ( ./simpler prompt tags | grep -qF 'with(t : Tags, name : Str) : List[Str]' ) && ! ( ./simpler prompt tags | grep -q '^check\|^known\|^spread' ) && [ "$(printf '%s' "$tgout" | sort)" = "$(printf '%s' "$tgwant" | sort)" ]; then ok; else nope "tags: tests, page and a tree (got: $tgout)"; fi
 # astro, the module for the sky: its own tests (numbers checked against PyEphem), and its page without the helpers.
 if ( SIMPLERC="$TMP/seedc" ./simpler test lib/astro.smplr 2>&1 | grep -q '^10/10 passed' ) && ( ./simpler prompt astro | grep -qF 'sun_times(year : Int, month : Int, day : Int, lat : Float, lon : Float, tz : Float) : Times' ) && ! ( ./simpler prompt astro | grep -q '^moon_centre\|^near\|^test_dates' ); then ok; else nope "astro: tests and page"; fi
 # tui: a pane owns the terminal and is drawn from its properties, in true colours.
