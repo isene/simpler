@@ -2736,6 +2736,15 @@ refuse_run "request on another port" 8791 'r = sys.net.request(t.toInt)
   sys.screen.print(r.get("path"))' true
 refuse_run "mail" b@example.com 'sys.screen.print(sys.mail.send(t, "s", "b"))' '[ ! -e mailed ]'
 
+# --- output that could not be written -----------------------------------------
+# a program whose words did not reach the disk must say so and end with 1
+run_smplr examples/hello.smplr > /dev/null
+fullerr="$("$TMP/run.bin" 2>&1 > /dev/full)"; fullrc=$?
+case "$fullrc $fullerr" in
+    "1 "*"could not be written in full"*) ok ;;
+    *) nope "a program that cannot write its output ends with $fullrc and says: $fullerr" ;;
+esac
+
 # --- summary ------------------------------------------------------------------
 echo "------------------------------------"
 echo "$pass passed, $fail failed"

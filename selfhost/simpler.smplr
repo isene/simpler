@@ -567,6 +567,7 @@ main(sys) {
   sys.screen.print("#define SL_FILE (1ULL | 2ULL | 4ULL | (1ULL << 14) | (1ULL << 15))")
   sys.screen.print("static int simpler_ll = -1; static unsigned long long simpler_ll_fs = 0; static char* simpler_made[64]; static int simpler_nmade = 0;")
   sys.screen.print("static void simpler_allow(const char* path, unsigned long long rights) { int fd = open(path, O_PATH | O_CLOEXEC); if (fd < 0) return; struct stat st; if (fstat(fd, &st) == 0 && !S_ISDIR(st.st_mode)) rights &= SL_FILE; struct landlock_path_beneath_attr a; memset(&a, 0, sizeof a); a.allowed_access = rights & simpler_ll_fs; a.parent_fd = fd; if (a.allowed_access) syscall(SYS_landlock_add_rule, simpler_ll, LANDLOCK_RULE_PATH_BENEATH, &a, 0); close(fd); }")
+  sys.screen.print("static void simpler_said(void) { if (fflush(stdout) == 0 && !ferror(stdout)) return; const char* m = \"simpler: the output could not be written in full (a full disk?)\\n\"; if (write(2, m, strlen(m)) < 0) _exit(1); _exit(1); }")
   sys.screen.print("static void simpler_unmade(void) { for (int k = 0; k < simpler_nmade; k++) { struct stat st; if (simpler_made[k] && stat(simpler_made[k], &st) == 0 && st.st_size == 0) unlink(simpler_made[k]); } }")
   sys.screen.print("void simpler_wrote(const char* p) { for (int k = 0; k < simpler_nmade; k++) if (simpler_made[k] && strcmp(simpler_made[k], p) == 0) simpler_made[k] = 0; }")
   sys.screen.print("static void simpler_allow_one(const char* e, unsigned long long rights, int make) { char d[PATH_MAX]; size_t n = strlen(e); if (n == 0 || n >= PATH_MAX) return; if (strchr(e, '*')) { size_t m = strcspn(e, \"*\"); while (m > 0 && e[m - 1] != '/') m--; if (m == 0) strcpy(d, \".\"); else { memcpy(d, e, m); d[m] = 0; } simpler_allow(d, rights); return; } struct stat st; if (make && e[n - 1] != '/' && lstat(e, &st) != 0) { int fd = open(e, O_CREAT | O_EXCL | O_WRONLY | O_CLOEXEC, 0666); if (fd >= 0) { close(fd); if (simpler_nmade < 64) { if (simpler_nmade == 0) atexit(simpler_unmade); simpler_made[simpler_nmade++] = strdup(e); } } } simpler_allow(e, rights); }")
@@ -2737,7 +2738,7 @@ emitFn(f : Fn, sigs : Sigs) : Str !Mut {
   }
   out = rt.concat(" ").concat(nm).concat("(").concat(sig).concat(") {")
   if isMain(f.name) {
-    out = out.concat("\n  gc_base = (char*)argv; simpler_argc = argc; simpler_argv = argv; simpler_gate_start(); simpler_self_init(); simpler_dry = getenv(\"SIMPLER_DRY\") != 0; simpler_examples(); simpler_replay(); argc = simpler_argc; argv = simpler_argv; simpler_limits(); simpler_jinit(); simpler_undo(); simpler_rinit(); tzset(); simpler_lock();")
+    out = out.concat("\n  gc_base = (char*)argv; atexit(simpler_said); simpler_argc = argc; simpler_argv = argv; simpler_gate_start(); simpler_self_init(); simpler_dry = getenv(\"SIMPLER_DRY\") != 0; simpler_examples(); simpler_replay(); argc = simpler_argc; argv = simpler_argv; simpler_limits(); simpler_jinit(); simpler_undo(); simpler_rinit(); tzset(); simpler_lock();")
   }
   ctx = fnCtx(f, sigs)
   checkReturn(f, ctx)
