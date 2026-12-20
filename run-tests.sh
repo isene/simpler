@@ -2724,6 +2724,10 @@ refuse_run "read" secret.txt "$rf_read" "$rf_secret"
 refuse_run "read with ../" ../rf-outside.txt "$rf_read" "$rf_secret"
 refuse_run "read by a full path" "$TMP/rf-outside.txt" "$rf_read" "$rf_secret"
 refuse_run "read through a link" link.txt "$rf_read" "$rf_secret"
+# a line that names "/" allows every path, also one with .. in it
+mkdir -p "$TMP/mod/updir" && printf 'reads "/"\nmain(sys) {\n  sys.screen.print(sys.files.read("../in.bin")?.length > 0)\n  sys.screen.print(sys.files.exists("../updir/../in.bin"))\n}\n' > "$TMP/mod/updir/up.smplr"
+upout="$( cd "$TMP/mod/updir" && SIMPLERC="$TMP/seedc" XDG_CACHE_HOME="$TMP/cache" "$OLDPWD/simpler" run up.smplr 2>&1 | tr '\n' '~' )"
+if [ "$upout" = 'true~true~' ]; then ok; else nope "a path with .. under a line that names / (got: $upout)"; fi
 refuse_run "readBytes" secret.txt 'b = sys.files.readBytes(t)
   sys.screen.print("len:" + b.length.toStr)' "$rf_secret"
 refuse_run "readBytesAt" secret.txt 'b = sys.files.readBytesAt(t, 0, 9)
