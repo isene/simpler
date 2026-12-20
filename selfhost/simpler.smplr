@@ -381,6 +381,7 @@ main(sys) {
   sys.screen.print("long s_jsonlist(long t, long keys) { long l = l_new(); const char* p = js_ws((const char*)(intptr_t)t); if (*p == 91 && !keys) { p = js_ws(p + 1); while (p && *p && *p != 93) { l_push(l, js_val(p)); p = js_next(p); } } else if (*p == 123) { p = js_ws(p + 1); while (p && *p == 34) { if (keys) l_push(l, js_val(p)); p = js_ws(js_str(p)); if (*p == 58) p++; if (!keys) l_push(l, js_val(p)); p = js_next(p); } } return l; }")
   sys.screen.print("typedef struct { long len; unsigned char* data; } SBytes;")
   sys.screen.print("long simpler_readbytes(const char* path) { SBytes* y = (SBytes*)malloc(sizeof(SBytes)); y->len = 0; size_t cap = 4096, got = 0, n; struct stat st; FILE* f = fopen(path, \"rb\"); if (f && fstat(fileno(f), &st) == 0 && st.st_size > 0) cap = (size_t)st.st_size + 1; y->data = (unsigned char*)gc_atomic(cap); if (f) { while ((n = fread(y->data + got, 1, cap - got, f)) > 0) { got += n; if (got == cap) { cap *= 2; y->data = (unsigned char*)realloc(y->data, cap); } } fclose(f); } y->len = (long)got; return (long)(intptr_t)y; }")
+  sys.screen.print("long simpler_readbytesat(const char* path, long from, long want) { SBytes* y = (SBytes*)malloc(sizeof(SBytes)); y->len = 0; size_t got = 0, n; if (from < 0 || want < 0) want = 0; y->data = (unsigned char*)gc_atomic((size_t)want + 1); FILE* f = want > 0 ? fopen(path, \"rb\") : NULL; if (f) { setvbuf(f, NULL, _IONBF, 0); if (fseek(f, from, SEEK_SET) == 0) { while (got < (size_t)want && (n = fread(y->data + got, 1, (size_t)want - got, f)) > 0) got += n; } fclose(f); } y->len = (long)got; return (long)(intptr_t)y; }")
   sys.screen.print("long y_find(long yp, long v, long from) { SBytes* y = (SBytes*)(intptr_t)yp; if (from < 0) from = 0; if (from >= y->len || v < 0 || v > 255) return -1; unsigned char* q = (unsigned char*)memchr(y->data + from, (int)v, (size_t)(y->len - from)); return q ? (long)(q - y->data) : -1; }")
   sys.screen.print("long y_len(long yp) { return ((SBytes*)(intptr_t)yp)->len; }")
   sys.screen.print("long y_atc(long yp, long i, long line) { SBytes* y = (SBytes*)(intptr_t)yp; if (i < 0 || i >= y->len) { fprintf(stderr, \"%s: byte %ld, but there are %ld bytes\\n\", simpler_at(line), i, y->len); exit(1); } return y->data[i]; }")
@@ -1546,6 +1547,9 @@ whatMethod(recv : Expr, name : Str, args : List[Expr], fn : Str, w : What, sigs 
     }
     if name == "readBytes" {
       whatAdd(w, "files", "reads the bytes of ".concat(whatPath(args.at(0))), fn)
+    }
+    if name == "readBytesAt" {
+      whatAdd(w, "files", "reads bytes of ".concat(whatPath(args.at(0))), fn)
     }
     if name == "writeBytes" {
       whatAdd(w, "files", "writes bytes to ".concat(whatPath(args.at(0))), fn)
@@ -5162,7 +5166,7 @@ effExpr(e : Expr, used : List[Str], ctx : Ctx) : Int !Mut {
 }
 
 effMethodE(recv : Expr, name : Str, args : List[Expr], used : List[Str], ctx : Ctx) : Int !Mut {
-  if (name == "print") || (name == "part") || (name == "error") || (name == "fetchWith") || (name == "readBytes") || (name == "writeBytes") || (name == "appendBytes") {
+  if (name == "print") || (name == "part") || (name == "error") || (name == "fetchWith") || (name == "readBytes") || (name == "readBytesAt") || (name == "writeBytes") || (name == "appendBytes") {
     used.push("IO")
   }
   if (name == "send") || (name == "run") || (name == "status") || (name == "start") || (name == "try") || (name == "feed") || (name == "output") || (name == "fetch") || (name == "post") || (name == "reach") || (name == "request") || (name == "reply") || (name == "drive") || (name == "press") || (name == "shown") || (name == "end") {
@@ -6076,7 +6080,7 @@ capNeed(name : Str) : Str {
   if (name == "print") || (name == "part") || (name == "error") {
     r = "Screen"
   }
-  if (name == "read").or(name == "write").or(name == "readBytes").or(name == "writeBytes").or(name == "appendBytes").or(name == "append").or(name == "list").or(name == "exists").or(name == "wait").or(name == "rename").or(name == "delete") {
+  if (name == "read").or(name == "write").or(name == "readBytes").or(name == "readBytesAt").or(name == "writeBytes").or(name == "appendBytes").or(name == "append").or(name == "list").or(name == "exists").or(name == "wait").or(name == "rename").or(name == "delete") {
     r = "Files"
   }
   if name == "send" {
@@ -6211,6 +6215,11 @@ checkMethod(t : Str, name : Str, args : List[Expr], ctx : Ctx) : Int !Mut {
         }
       }
     }
+    if (name == "readBytesAt") && (args.length == 3) {
+      if (exprType(args.at(1), ctx) != "Int") || (exprType(args.at(2), ctx) != "Int") {
+        failAt("readBytesAt takes a path, the place to start at and how many bytes, both whole numbers", ctx)
+      }
+    }
     if ((name == "writeBytes") || (name == "appendBytes")) && (args.length == 2) {
       bt = exprType(args.at(1), ctx)
       if (bt != "List[Int]") && (bt != "Bytes") {
@@ -6283,7 +6292,7 @@ methodArgs(name : Str) : Int {
   if (name == "setVar") || (name == "slice") || (name == "replace") || (name == "write") || (name == "append") || (name == "rename") || (name == "set") || (name == "run") || (name == "status") || (name == "start") || (name == "try") || (name == "post") || (name == "fetchWith") || (name == "dateAs") || (name == "writeBytes") || (name == "appendBytes") || (name == "textAt") || (name == "intAt") || (name == "findByte") || (name == "reReplace") || (name == "reply") || (name == "drive") || (name == "press") || (name == "shown") {
     r = 2
   }
-  if (name == "feed") || (name == "output") || (name == "send") {
+  if (name == "feed") || (name == "output") || (name == "send") || (name == "readBytesAt") {
     r = 3
   }
   r
@@ -6489,6 +6498,10 @@ emitMethod0(recv : Expr, name : Str, args : List[Expr], ctx : Ctx) : Str !Mut {
   if name == "readBytes" {
     mayCheck(args.at(0), ctx.sigs.reads, "read", "reads", ctx)
     r = "simpler_readbytes((const char*)(intptr_t)simpler_may(".concat(emitExpr(args.at(0), ctx)).concat(", simpler_rd, ").concat(ln).concat(", \"read\"))")
+  }
+  if name == "readBytesAt" {
+    mayCheck(args.at(0), ctx.sigs.reads, "read", "reads", ctx)
+    r = "simpler_readbytesat((const char*)(intptr_t)simpler_may(".concat(emitExpr(args.at(0), ctx)).concat(", simpler_rd, ").concat(ln).concat(", \"read\"), ").concat(emitExpr(args.at(1), ctx)).concat(", ").concat(emitExpr(args.at(2), ctx)).concat(")")
   }
   if (name == "writeBytes") || (name == "appendBytes") {
     mayCheck(args.at(0), ctx.sigs.writes, "write", "writes", ctx)
@@ -6929,7 +6942,7 @@ methodRet(recv : Expr, name : Str, ctx : Ctx) : Str !Mut {
   if (name == "read") || (name == "textAt") {
     r = "Str"
   }
-  if name == "readBytes" {
+  if (name == "readBytes") || (name == "readBytesAt") {
     r = "Bytes"
   }
   if (name == "intAt") || (name == "findByte") {

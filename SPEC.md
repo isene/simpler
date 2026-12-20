@@ -395,6 +395,7 @@ nothing at runtime.
 | `sys.screen.error(text)` | — | `!IO` | print a line to stderr; the program goes on |
 | `sys.files.read(path)?` | `Str` | `!IO !Fail` | whole file as a string (`""` if it cannot be read) |
 | `sys.files.readBytes(path)` | `Bytes` | `!IO` | whole file as bytes, one byte of memory each (empty if it cannot be read); needs a `reads` line. `Bytes` has `b.length` and `b.at(i)` (0 to 255) and cannot be changed, looped over or printed |
+| `sys.files.readBytesAt(path, from, n)` | `Bytes` | `!IO` | up to `n` bytes of the file from place `from`, without reading the rest: for a file too big for memory, or a disk. Fewer bytes come back at the file's end, and none if it cannot be read; needs a `reads` line |
 | `sys.files.writeBytes(path, bytes)` | — | `!IO` | writes `Bytes`, or a `List[Int]` of bytes; stops the program, with nothing written, if a number in the list is outside 0 to 255; needs a `writes` line |
 | `sys.files.appendBytes(path, bytes)` | — | `!IO` | the same, added to the end of the file |
 | `sys.files.write(path, text)` | — | `!IO` | write `text` to `path` (truncates) |

@@ -329,6 +329,7 @@ long s_json(long t, long k) { const char* p = js_ws((const char*)(intptr_t)t); c
 long s_jsonlist(long t, long keys) { long l = l_new(); const char* p = js_ws((const char*)(intptr_t)t); if (*p == 91 && !keys) { p = js_ws(p + 1); while (p && *p && *p != 93) { l_push(l, js_val(p)); p = js_next(p); } } else if (*p == 123) { p = js_ws(p + 1); while (p && *p == 34) { if (keys) l_push(l, js_val(p)); p = js_ws(js_str(p)); if (*p == 58) p++; if (!keys) l_push(l, js_val(p)); p = js_next(p); } } return l; }
 typedef struct { long len; unsigned char* data; } SBytes;
 long simpler_readbytes(const char* path) { SBytes* y = (SBytes*)malloc(sizeof(SBytes)); y->len = 0; size_t cap = 4096, got = 0, n; struct stat st; FILE* f = fopen(path, "rb"); if (f && fstat(fileno(f), &st) == 0 && st.st_size > 0) cap = (size_t)st.st_size + 1; y->data = (unsigned char*)gc_atomic(cap); if (f) { while ((n = fread(y->data + got, 1, cap - got, f)) > 0) { got += n; if (got == cap) { cap *= 2; y->data = (unsigned char*)realloc(y->data, cap); } } fclose(f); } y->len = (long)got; return (long)(intptr_t)y; }
+long simpler_readbytesat(const char* path, long from, long want) { SBytes* y = (SBytes*)malloc(sizeof(SBytes)); y->len = 0; size_t got = 0, n; if (from < 0 || want < 0) want = 0; y->data = (unsigned char*)gc_atomic((size_t)want + 1); FILE* f = want > 0 ? fopen(path, "rb") : NULL; if (f) { setvbuf(f, NULL, _IONBF, 0); if (fseek(f, from, SEEK_SET) == 0) { while (got < (size_t)want && (n = fread(y->data + got, 1, (size_t)want - got, f)) > 0) got += n; } fclose(f); } y->len = (long)got; return (long)(intptr_t)y; }
 long y_find(long yp, long v, long from) { SBytes* y = (SBytes*)(intptr_t)yp; if (from < 0) from = 0; if (from >= y->len || v < 0 || v > 255) return -1; unsigned char* q = (unsigned char*)memchr(y->data + from, (int)v, (size_t)(y->len - from)); return q ? (long)(q - y->data) : -1; }
 long y_len(long yp) { return ((SBytes*)(intptr_t)yp)->len; }
 long y_atc(long yp, long i, long line) { SBytes* y = (SBytes*)(intptr_t)yp; if (i < 0 || i >= y->len) { fprintf(stderr, "%s: byte %ld, but there are %ld bytes\n", simpler_at(line), i, y->len); exit(1); } return y->data[i]; }
@@ -1559,7 +1560,7 @@ int main(int argc, char** argv) {
 
   while ((q < l_len(files))) {
 
-  fl = s_concat(({ long _t616 = s_concat(fl, (long)(intptr_t)"\""); long _t617 = l_atc(files, q, 307); s_concat(_t616, _t617); }), (long)(intptr_t)"\", ");
+  fl = s_concat(({ long _t617 = s_concat(fl, (long)(intptr_t)"\""); long _t618 = l_atc(files, q, 307); s_concat(_t617, _t618); }), (long)(intptr_t)"\", ");
 
   q = i_add(q, 1L, 308);
   }
@@ -1693,6 +1694,8 @@ int main(int argc, char** argv) {
   (simpler_puts((const char*)(intptr_t)(long)(intptr_t)"typedef struct { long len; unsigned char* data; } SBytes;", stdout), fputc(10, stdout));
 
   (simpler_puts((const char*)(intptr_t)(long)(intptr_t)"long simpler_readbytes(const char* path) { SBytes* y = (SBytes*)malloc(sizeof(SBytes)); y->len = 0; size_t cap = 4096, got = 0, n; struct stat st; FILE* f = fopen(path, \"rb\"); if (f && fstat(fileno(f), &st) == 0 && st.st_size > 0) cap = (size_t)st.st_size + 1; y->data = (unsigned char*)gc_atomic(cap); if (f) { while ((n = fread(y->data + got, 1, cap - got, f)) > 0) { got += n; if (got == cap) { cap *= 2; y->data = (unsigned char*)realloc(y->data, cap); } } fclose(f); } y->len = (long)got; return (long)(intptr_t)y; }", stdout), fputc(10, stdout));
+
+  (simpler_puts((const char*)(intptr_t)(long)(intptr_t)"long simpler_readbytesat(const char* path, long from, long want) { SBytes* y = (SBytes*)malloc(sizeof(SBytes)); y->len = 0; size_t got = 0, n; if (from < 0 || want < 0) want = 0; y->data = (unsigned char*)gc_atomic((size_t)want + 1); FILE* f = want > 0 ? fopen(path, \"rb\") : NULL; if (f) { setvbuf(f, NULL, _IONBF, 0); if (fseek(f, from, SEEK_SET) == 0) { while (got < (size_t)want && (n = fread(y->data + got, 1, (size_t)want - got, f)) > 0) got += n; } fclose(f); } y->len = (long)got; return (long)(intptr_t)y; }", stdout), fputc(10, stdout));
 
   (simpler_puts((const char*)(intptr_t)(long)(intptr_t)"long y_find(long yp, long v, long from) { SBytes* y = (SBytes*)(intptr_t)yp; if (from < 0) from = 0; if (from >= y->len || v < 0 || v > 255) return -1; unsigned char* q = (unsigned char*)memchr(y->data + from, (int)v, (size_t)(y->len - from)); return q ? (long)(q - y->data) : -1; }", stdout), fputc(10, stdout));
 
@@ -2416,7 +2419,7 @@ int main(int argc, char** argv) {
   }
   }
 
-  testing = ((l_len(simpler_args(argc, argv)) > 0L) && s_eq(l_atc(simpler_args(argc, argv), 0L, 746), (long)(intptr_t)"test"));
+  testing = ((l_len(simpler_args(argc, argv)) > 0L) && s_eq(l_atc(simpler_args(argc, argv), 0L, 747), (long)(intptr_t)"test"));
 
   if (((!testing) && (!u_hasName(((R_Sigs*)(intptr_t)sigs)->fnNames, (long)(intptr_t)"main")))) {
 
@@ -2551,7 +2554,7 @@ long u_pieceFns(long prog, long sigs) {
 
   ({ long _t92 = ((R_Prog*)(intptr_t)prog)->fns; long _t95 = ({ long _t93 = s_concat((long)(intptr_t)"simplerExample", i_tostr(k)); long _t94 = ((R_PieceEx*)(intptr_t)p)->line; Fn(_t93, ps, pt, (long)(intptr_t)"Str", ef, body, _t94); }); l_push(_t92, _t95); });
 
-  k = i_add(k, 1L, 828);
+  k = i_add(k, 1L, 829);
   }
   }
 
@@ -2582,7 +2585,7 @@ long u_pieceNeed(long prog) {
 
   if (({ long _t58 = u_exPiece(((R_PieceEx*)(intptr_t)p)->node); long _t59 = ((R_Fn*)(intptr_t)f)->name; s_eq(_t58, _t59); })) {
 
-  n = i_add(n, 1L, 842);
+  n = i_add(n, 1L, 843);
   }
   }
   }
@@ -2629,7 +2632,7 @@ long u_pieceTable(long prog) {
 
   b = s_concat(({ long _t39 = s_concat(b, (long)(intptr_t)"\""); long _t40 = u_spot(((R_Prog*)(intptr_t)prog)->files, ((R_PieceEx*)(intptr_t)p)->line); s_concat(_t39, _t40); }), (long)(intptr_t)"\", ");
 
-  k = i_add(k, 1L, 867);
+  k = i_add(k, 1L, 868);
   }
   }
 
@@ -2651,15 +2654,15 @@ long u_pieceReach(long name, long w) {
 
   while ((j < l_len(((R_What*)(intptr_t)w)->acts))) {
 
-  if (((s_eq(l_atc(((R_What*)(intptr_t)w)->kinds, j, 879), (long)(intptr_t)"calls") && ({ long _t27 = l_atc(((R_What*)(intptr_t)w)->fns, j, 879); long _t28 = l_atc(r, k, 879); s_eq(_t27, _t28); })) && (!u_hasName(r, l_atc(((R_What*)(intptr_t)w)->acts, j, 879))))) {
+  if (((s_eq(l_atc(((R_What*)(intptr_t)w)->kinds, j, 880), (long)(intptr_t)"calls") && ({ long _t27 = l_atc(((R_What*)(intptr_t)w)->fns, j, 880); long _t28 = l_atc(r, k, 880); s_eq(_t27, _t28); })) && (!u_hasName(r, l_atc(((R_What*)(intptr_t)w)->acts, j, 880))))) {
 
-  l_push(r, l_atc(((R_What*)(intptr_t)w)->acts, j, 880));
+  l_push(r, l_atc(((R_What*)(intptr_t)w)->acts, j, 881));
   }
 
-  j = i_add(j, 1L, 882);
+  j = i_add(j, 1L, 883);
   }
 
-  k = i_add(k, 1L, 884);
+  k = i_add(k, 1L, 885);
   }
 
   return r;
@@ -2718,14 +2721,14 @@ long u_piecesProg(long prog, long sigs) {
   head = s_concat(head, (long)(intptr_t)", ");
   }
 
-  head = s_concat(head, l_atc(((R_Fn*)(intptr_t)f)->params, k, 908));
+  head = s_concat(head, l_atc(((R_Fn*)(intptr_t)f)->params, k, 909));
 
-  if (((!s_eq(l_atc(((R_Fn*)(intptr_t)f)->ptypes, k, 909), (long)(intptr_t)"")) && (!s_eq(l_atc(((R_Fn*)(intptr_t)f)->ptypes, k, 909), (long)(intptr_t)"Sys")))) {
+  if (((!s_eq(l_atc(((R_Fn*)(intptr_t)f)->ptypes, k, 910), (long)(intptr_t)"")) && (!s_eq(l_atc(((R_Fn*)(intptr_t)f)->ptypes, k, 910), (long)(intptr_t)"Sys")))) {
 
-  head = ({ long _t155 = s_concat(head, (long)(intptr_t)" : "); long _t156 = l_atc(((R_Fn*)(intptr_t)f)->ptypes, k, 910); s_concat(_t155, _t156); });
+  head = ({ long _t155 = s_concat(head, (long)(intptr_t)" : "); long _t156 = l_atc(((R_Fn*)(intptr_t)f)->ptypes, k, 911); s_concat(_t155, _t156); });
   }
 
-  k = i_add(k, 1L, 912);
+  k = i_add(k, 1L, 913);
   }
 
   head = s_concat(head, (long)(intptr_t)")");
@@ -2751,16 +2754,16 @@ long u_piecesProg(long prog, long sigs) {
 
   while ((j < l_len(((R_What*)(intptr_t)w)->acts))) {
 
-  line = ({ long _t171 = s_padright(kind, 8L); long _t172 = l_atc(((R_What*)(intptr_t)w)->acts, j, 924); s_concat(_t171, _t172); });
+  line = ({ long _t171 = s_padright(kind, 8L); long _t172 = l_atc(((R_What*)(intptr_t)w)->acts, j, 925); s_concat(_t171, _t172); });
 
-  if (((s_eq(l_atc(((R_What*)(intptr_t)w)->kinds, j, 925), kind) && u_hasName(reach, l_atc(((R_What*)(intptr_t)w)->fns, j, 925))) && (!u_hasName(seen, line)))) {
+  if (((s_eq(l_atc(((R_What*)(intptr_t)w)->kinds, j, 926), kind) && u_hasName(reach, l_atc(((R_What*)(intptr_t)w)->fns, j, 926))) && (!u_hasName(seen, line)))) {
 
   l_push(seen, line);
 
   out = s_concat(s_concat(s_concat(out, (long)(intptr_t)"  "), line), (long)(intptr_t)"\n");
   }
 
-  j = i_add(j, 1L, 929);
+  j = i_add(j, 1L, 930);
   }
   }
   }
@@ -2787,14 +2790,14 @@ long u_piecesProg(long prog, long sigs) {
 
   if (({ long _t187 = u_exPiece(((R_PieceEx*)(intptr_t)p)->node); long _t188 = ((R_Fn*)(intptr_t)f)->name; s_eq(_t187, _t188); })) {
 
-  n = i_add(n, 1L, 942);
+  n = i_add(n, 1L, 943);
   }
   }
   }
 
   if (u_isMain(((R_Fn*)(intptr_t)f)->name)) {
 
-  n = i_div(l_len(((R_Prog*)(intptr_t)prog)->examples), 1L, 946);
+  n = i_div(l_len(((R_Prog*)(intptr_t)prog)->examples), 1L, 947);
   }
 
   if ((n == 0L)) {
@@ -2818,7 +2821,7 @@ long u_piecesProg(long prog, long sigs) {
 }
 long u_isMayLine(long toks, long i) {
 
-  return ((((u_isWord(toks, i, (long)(intptr_t)"reads") || u_isWord(toks, i, (long)(intptr_t)"writes")) && (u_isStrTok(toks, i_add(i, 1L, 974)) || u_isWord(toks, i_add(i, 1L, 974), (long)(intptr_t)"args"))) || (((u_isWord(toks, i, (long)(intptr_t)"runs") || u_isWord(toks, i, (long)(intptr_t)"fetches")) || u_isWord(toks, i, (long)(intptr_t)"mails")) && u_isStrTok(toks, i_add(i, 1L, 974)))) || (u_isWord(toks, i, (long)(intptr_t)"listens") && (u_isStrTok(toks, i_add(i, 1L, 974)) || u_portTok(toks, i_add(i, 1L, 974)))));
+  return ((((u_isWord(toks, i, (long)(intptr_t)"reads") || u_isWord(toks, i, (long)(intptr_t)"writes")) && (u_isStrTok(toks, i_add(i, 1L, 975)) || u_isWord(toks, i_add(i, 1L, 975), (long)(intptr_t)"args"))) || (((u_isWord(toks, i, (long)(intptr_t)"runs") || u_isWord(toks, i, (long)(intptr_t)"fetches")) || u_isWord(toks, i, (long)(intptr_t)"mails")) && u_isStrTok(toks, i_add(i, 1L, 975)))) || (u_isWord(toks, i, (long)(intptr_t)"listens") && (u_isStrTok(toks, i_add(i, 1L, 975)) || u_portTok(toks, i_add(i, 1L, 975)))));
   return 0;
 }
 long u_isStrTok(long toks, long i) {
@@ -2849,14 +2852,14 @@ long u_strAt(long toks, long i) {
 }
 long u_isLimitsLine(long toks, long i) {
 
-  return (u_isWord(toks, i, (long)(intptr_t)"limits") && u_isStrTok(toks, i_add(i, 1L, 1001)));
+  return (u_isWord(toks, i, (long)(intptr_t)"limits") && u_isStrTok(toks, i_add(i, 1L, 1002)));
   return 0;
 }
 long u_parseLimits(long toks, long i, long limits) {
   long j = 0;
   long more = 0;
 
-  j = i_add(i, 1L, 1005);
+  j = i_add(i, 1L, 1006);
 
   more = true;
 
@@ -2869,13 +2872,13 @@ long u_parseLimits(long toks, long i, long limits) {
 
   l_push(limits, u_strAt(toks, j));
 
-  j = i_add(j, 1L, 1012);
+  j = i_add(j, 1L, 1013);
 
   more = u_isPunct(toks, j, (long)(intptr_t)",");
 
   if (more) {
 
-  j = i_add(j, 1L, 1015);
+  j = i_add(j, 1L, 1016);
   }
   }
 
@@ -2884,7 +2887,7 @@ long u_parseLimits(long toks, long i, long limits) {
 }
 long u_isExampleLine(long toks, long i) {
 
-  return (u_isWord(toks, i, (long)(intptr_t)"example") && u_isStrTok(toks, i_add(i, 1L, 1024)));
+  return (u_isWord(toks, i, (long)(intptr_t)"example") && u_isStrTok(toks, i_add(i, 1L, 1025)));
   return 0;
 }
 long u_parseExample(long toks, long i, long examples) {
@@ -2893,7 +2896,7 @@ long u_parseExample(long toks, long i, long examples) {
   long c = 0;
   long more = 0;
 
-  j = i_add(i, 1L, 1028);
+  j = i_add(i, 1L, 1029);
 
   n = 0L;
 
@@ -2910,15 +2913,15 @@ long u_parseExample(long toks, long i, long examples) {
 
   c = s_concat(({ long _t42 = s_concat(c, (long)(intptr_t)"\""); long _t43 = u_cEscape(u_strAt(toks, j)); s_concat(_t42, _t43); }), (long)(intptr_t)"\", ");
 
-  n = i_add(n, 1L, 1037);
+  n = i_add(n, 1L, 1038);
 
-  j = i_add(j, 1L, 1038);
+  j = i_add(j, 1L, 1039);
 
   more = u_isPunct(toks, j, (long)(intptr_t)",");
 
   if (more) {
 
-  j = i_add(j, 1L, 1041);
+  j = i_add(j, 1L, 1042);
   }
   }
 
@@ -2961,7 +2964,7 @@ long u_parseMay(long toks, long i, long reads, long writes, long runs, long fetc
 
   if (u_isWord(toks, i, (long)(intptr_t)"listens")) {
 
-  return u_parsePorts(toks, i_add(i, 1L, 1061), listens);
+  return u_parsePorts(toks, i_add(i, 1L, 1062), listens);
   }
 
   w = u_isWord(toks, i, (long)(intptr_t)"writes");
@@ -2972,7 +2975,7 @@ long u_parseMay(long toks, long i, long reads, long writes, long runs, long fetc
 
   ft = u_isWord(toks, i, (long)(intptr_t)"fetches");
 
-  j = i_add(i, 1L, 1067);
+  j = i_add(i, 1L, 1068);
 
   more = true;
 
@@ -3018,13 +3021,13 @@ long u_parseMay(long toks, long i, long reads, long writes, long runs, long fetc
   }
   }
 
-  j = i_add(j, 1L, 1091);
+  j = i_add(j, 1L, 1092);
 
   more = u_isPunct(toks, j, (long)(intptr_t)",");
 
   if (more) {
 
-  j = i_add(j, 1L, 1094);
+  j = i_add(j, 1L, 1095);
   }
   }
 
@@ -3047,7 +3050,7 @@ long u_parsePorts(long toks, long j, long listens) {
   } else {
   if (u_isStrTok(toks, j)) {
 
-  p = s_tointc(u_strAt(toks, j), 1108);
+  p = s_tointc(u_strAt(toks, j), 1109);
   }
   }
 
@@ -3058,13 +3061,13 @@ long u_parsePorts(long toks, long j, long listens) {
 
   l_push(listens, i_tostr(p));
 
-  j = i_add(j, 1L, 1114);
+  j = i_add(j, 1L, 1115);
 
   more = u_isPunct(toks, j, (long)(intptr_t)",");
 
   if (more) {
 
-  j = i_add(j, 1L, 1117);
+  j = i_add(j, 1L, 1118);
   }
   }
 
@@ -3125,31 +3128,31 @@ long u_globOk(long pat, long s) {
 
   i = 0L;
 
-  star = i_sub(0L, 1L, 1159);
+  star = i_sub(0L, 1L, 1160);
 
   mark = 0L;
 
   while ((i < s_len(s))) {
 
-  if (((p < s_len(pat)) && s_eq(s_atc(pat, p, 1162), (long)(intptr_t)"*"))) {
+  if (((p < s_len(pat)) && s_eq(s_atc(pat, p, 1163), (long)(intptr_t)"*"))) {
 
   star = p;
 
   mark = i;
 
-  p = i_add(p, 1L, 1165);
+  p = i_add(p, 1L, 1166);
   } else {
-  if (((p < s_len(pat)) && ({ long _t45 = s_atc(pat, p, 1165); long _t46 = s_atc(s, i, 1165); s_eq(_t45, _t46); }))) {
+  if (((p < s_len(pat)) && ({ long _t45 = s_atc(pat, p, 1166); long _t46 = s_atc(s, i, 1166); s_eq(_t45, _t46); }))) {
 
-  p = i_add(p, 1L, 1167);
+  p = i_add(p, 1L, 1168);
 
-  i = i_add(i, 1L, 1168);
+  i = i_add(i, 1L, 1169);
   } else {
-  if (((star >= 0L) && (!s_eq(s_atc(s, mark, 1168), (long)(intptr_t)"/")))) {
+  if (((star >= 0L) && (!s_eq(s_atc(s, mark, 1169), (long)(intptr_t)"/")))) {
 
-  p = i_add(star, 1L, 1170);
+  p = i_add(star, 1L, 1171);
 
-  mark = i_add(mark, 1L, 1171);
+  mark = i_add(mark, 1L, 1172);
 
   i = mark;
   } else {
@@ -3160,9 +3163,9 @@ long u_globOk(long pat, long s) {
   }
   }
 
-  while (((p < s_len(pat)) && s_eq(s_atc(pat, p, 1177), (long)(intptr_t)"*"))) {
+  while (((p < s_len(pat)) && s_eq(s_atc(pat, p, 1178), (long)(intptr_t)"*"))) {
 
-  p = i_add(p, 1L, 1178);
+  p = i_add(p, 1L, 1179);
   }
 
   return (p == s_len(pat));
@@ -3215,7 +3218,7 @@ long u_mayName(long s, long names) {
 
   if ((s_len(s) > 0L)) {
 
-  if (((!s_eq(s_atc(s, 0L, 1206), (long)(intptr_t)"/")) && (!s_contains(s, (long)(intptr_t)"..")))) {
+  if (((!s_eq(s_atc(s, 0L, 1207), (long)(intptr_t)"/")) && (!s_contains(s, (long)(intptr_t)"..")))) {
 
   r = true;
   }
@@ -3228,9 +3231,9 @@ long u_mayName(long s, long names) {
 
   if ((s_len(s) >= n)) {
 
-  if (s_eq(s_atc(e, i_sub(n, 1L, 1214), 1214), (long)(intptr_t)"/")) {
+  if (s_eq(s_atc(e, i_sub(n, 1L, 1215), 1215), (long)(intptr_t)"/")) {
 
-  if (s_eq(s_slicec(s, 0L, n, 1215), e)) {
+  if (s_eq(s_slicec(s, 0L, n, 1216), e)) {
 
   if ((!s_contains(s, (long)(intptr_t)".."))) {
 
@@ -3257,9 +3260,9 @@ long u_mayCheck(long arg, long names, long verb, long word, long ctx) {
 
   p = u_whatPath(arg);
 
-  if (s_eq(s_atc(p, 0L, 1233), (long)(intptr_t)"\"")) {
+  if (s_eq(s_atc(p, 0L, 1234), (long)(intptr_t)"\"")) {
 
-  lit = s_slicec(p, 1L, i_sub(s_len(p), 1L, 1234), 1234);
+  lit = s_slicec(p, 1L, i_sub(s_len(p), 1L, 1235), 1235);
 
   if (s_eq(verb, (long)(intptr_t)"list")) {
 
@@ -3268,7 +3271,7 @@ long u_mayCheck(long arg, long names, long verb, long word, long ctx) {
   lit = (long)(intptr_t)"/";
   } else {
 
-  if ((!s_eq(s_atc(lit, i_sub(s_len(lit), 1L, 1239), 1239), (long)(intptr_t)"/"))) {
+  if ((!s_eq(s_atc(lit, i_sub(s_len(lit), 1L, 1240), 1240), (long)(intptr_t)"/"))) {
 
   lit = s_concat(lit, (long)(intptr_t)"/");
   }
@@ -3293,26 +3296,26 @@ long u_hostOf(long url) {
 
   if (s_starts(url, (long)(intptr_t)"https://")) {
 
-  rest = s_slicec(url, 8L, s_len(url), 1255);
+  rest = s_slicec(url, 8L, s_len(url), 1256);
   }
 
   if (s_starts(url, (long)(intptr_t)"http://")) {
 
-  rest = s_slicec(url, 7L, s_len(url), 1258);
+  rest = s_slicec(url, 7L, s_len(url), 1259);
   }
 
   k = 0L;
 
   while ((k < s_len(rest))) {
 
-  c = s_atc(rest, k, 1262);
+  c = s_atc(rest, k, 1263);
 
   if ((((s_eq(c, (long)(intptr_t)"/") || s_eq(c, (long)(intptr_t)":")) || s_eq(c, (long)(intptr_t)"?")) || s_eq(c, (long)(intptr_t)"#"))) {
 
-  return s_slicec(rest, 0L, k, 1264);
+  return s_slicec(rest, 0L, k, 1265);
   }
 
-  k = i_add(k, 1L, 1266);
+  k = i_add(k, 1L, 1267);
   }
 
   return rest;
@@ -3328,9 +3331,9 @@ long u_runCheck(long arg, long ctx) {
 
   p = u_whatPath(arg);
 
-  if (s_eq(s_atc(p, 0L, 1277), (long)(intptr_t)"\"")) {
+  if (s_eq(s_atc(p, 0L, 1278), (long)(intptr_t)"\"")) {
 
-  if ((!({ long _t20 = ((R_Sigs*)(intptr_t)((R_Ctx*)(intptr_t)ctx)->sigs)->runs; long _t21 = s_slicec(p, 1L, i_sub(s_len(p), 1L, 1278), 1278); u_globName(_t20, _t21); }))) {
+  if ((!({ long _t20 = ((R_Sigs*)(intptr_t)((R_Ctx*)(intptr_t)ctx)->sigs)->runs; long _t21 = s_slicec(p, 1L, i_sub(s_len(p), 1L, 1279), 1279); u_globName(_t20, _t21); }))) {
 
   u_failAt(s_concat(s_concat((long)(intptr_t)"this program may not run ", p), (long)(intptr_t)"; add it to the runs line at the top"), ctx);
   }
@@ -3351,9 +3354,9 @@ long u_mailCheck(long arg, long ctx) {
 
   p = u_whatPath(arg);
 
-  if (s_eq(s_atc(p, 0L, 1291), (long)(intptr_t)"\"")) {
+  if (s_eq(s_atc(p, 0L, 1292), (long)(intptr_t)"\"")) {
 
-  a = s_slicec(p, 1L, i_sub(s_len(p), 1L, 1292), 1292);
+  a = s_slicec(p, 1L, i_sub(s_len(p), 1L, 1293), 1293);
 
   ok = false;
 
@@ -3426,9 +3429,9 @@ long u_fetchCheck(long arg, long ctx) {
 
   p = u_whatPath(arg);
 
-  if (s_eq(s_atc(p, 0L, 1339), (long)(intptr_t)"\"")) {
+  if (s_eq(s_atc(p, 0L, 1340), (long)(intptr_t)"\"")) {
 
-  h = u_hostOf(s_slicec(p, 1L, i_sub(s_len(p), 1L, 1340), 1340));
+  h = u_hostOf(s_slicec(p, 1L, i_sub(s_len(p), 1L, 1341), 1341));
 
   if ((!u_globName(((R_Sigs*)(intptr_t)((R_Ctx*)(intptr_t)ctx)->sigs)->fetches, h))) {
 
@@ -3462,7 +3465,7 @@ long u_mayText(long names) {
 
   if ((s_len(n) > 0L)) {
 
-  if (s_eq(s_atc(n, i_sub(s_len(n), 1L, 1359), 1359), (long)(intptr_t)"/")) {
+  if (s_eq(s_atc(n, i_sub(s_len(n), 1L, 1360), 1360), (long)(intptr_t)"/")) {
 
   out = s_concat(out, (long)(intptr_t)"anything under ");
   }
@@ -3598,9 +3601,9 @@ long u_whatKind(long w, long kind) {
 
   while ((k < l_len(((R_What*)(intptr_t)w)->acts))) {
 
-  act = l_atc(((R_What*)(intptr_t)w)->acts, k, 1427);
+  act = l_atc(((R_What*)(intptr_t)w)->acts, k, 1428);
 
-  if ((s_eq(l_atc(((R_What*)(intptr_t)w)->kinds, k, 1428), kind) && (!u_hasName(done, act)))) {
+  if ((s_eq(l_atc(((R_What*)(intptr_t)w)->kinds, k, 1429), kind) && (!u_hasName(done, act)))) {
 
   l_push(done, act);
 
@@ -3610,23 +3613,23 @@ long u_whatKind(long w, long kind) {
 
   while ((j < l_len(((R_What*)(intptr_t)w)->acts))) {
 
-  if ((s_eq(l_atc(((R_What*)(intptr_t)w)->kinds, j, 1433), kind) && s_eq(l_atc(((R_What*)(intptr_t)w)->acts, j, 1433), act))) {
+  if ((s_eq(l_atc(((R_What*)(intptr_t)w)->kinds, j, 1434), kind) && s_eq(l_atc(((R_What*)(intptr_t)w)->acts, j, 1434), act))) {
 
   if ((!s_eq(who, (long)(intptr_t)""))) {
 
   who = s_concat(who, (long)(intptr_t)", ");
   }
 
-  who = s_concat(who, s_replace(l_atc(((R_What*)(intptr_t)w)->fns, j, 1437), (long)(intptr_t)"__", (long)(intptr_t)"."));
+  who = s_concat(who, s_replace(l_atc(((R_What*)(intptr_t)w)->fns, j, 1438), (long)(intptr_t)"__", (long)(intptr_t)"."));
   }
 
-  j = i_add(j, 1L, 1439);
+  j = i_add(j, 1L, 1440);
   }
 
   out = s_concat(s_concat(s_concat(s_concat(s_concat(out, s_padright(kind, 8L)), act), (long)(intptr_t)"  (in "), who), (long)(intptr_t)")\n");
   }
 
-  k = i_add(k, 1L, 1443);
+  k = i_add(k, 1L, 1444);
   }
 
   if (s_eq(out, (long)(intptr_t)"")) {
@@ -3644,12 +3647,12 @@ long u_whatAdd(long w, long kind, long act, long fn) {
 
   while ((k < l_len(((R_What*)(intptr_t)w)->acts))) {
 
-  if (((s_eq(l_atc(((R_What*)(intptr_t)w)->kinds, k, 1454), kind) && s_eq(l_atc(((R_What*)(intptr_t)w)->acts, k, 1454), act)) && s_eq(l_atc(((R_What*)(intptr_t)w)->fns, k, 1454), fn))) {
+  if (((s_eq(l_atc(((R_What*)(intptr_t)w)->kinds, k, 1455), kind) && s_eq(l_atc(((R_What*)(intptr_t)w)->acts, k, 1455), act)) && s_eq(l_atc(((R_What*)(intptr_t)w)->fns, k, 1455), fn))) {
 
   return 0L;
   }
 
-  k = i_add(k, 1L, 1457);
+  k = i_add(k, 1L, 1458);
   }
 
   l_push(((R_What*)(intptr_t)w)->kinds, kind);
@@ -3681,8 +3684,8 @@ long u_whatStmt(long s, long fn, long w, long sigs) {
   switch (((Obj*)(intptr_t)s)->tag) {
   case T_Let: { long name = ((Obj*)(intptr_t)s)->v0; long ty = ((Obj*)(intptr_t)s)->v1; long e = ((Obj*)(intptr_t)s)->v2; return u_whatExpr(e, fn, w, sigs); }
   case T_Bare: { long e = ((Obj*)(intptr_t)s)->v0; return u_whatExpr(e, fn, w, sigs); }
-  case T_If: { long c = ((Obj*)(intptr_t)s)->v0; long t = ((Obj*)(intptr_t)s)->v1; long el = ((Obj*)(intptr_t)s)->v2; return ({ long _t156 = ({ long _t154 = u_whatExpr(c, fn, w, sigs); long _t155 = u_whatBody(t, fn, w, sigs); i_add(_t154, _t155, 1473); }); long _t157 = u_whatBody(el, fn, w, sigs); i_add(_t156, _t157, 1473); }); }
-  case T_While: { long c = ((Obj*)(intptr_t)s)->v0; long b = ((Obj*)(intptr_t)s)->v1; return ({ long _t163 = u_whatExpr(c, fn, w, sigs); long _t164 = u_whatBody(b, fn, w, sigs); i_add(_t163, _t164, 1473); }); }
+  case T_If: { long c = ((Obj*)(intptr_t)s)->v0; long t = ((Obj*)(intptr_t)s)->v1; long el = ((Obj*)(intptr_t)s)->v2; return ({ long _t156 = ({ long _t154 = u_whatExpr(c, fn, w, sigs); long _t155 = u_whatBody(t, fn, w, sigs); i_add(_t154, _t155, 1474); }); long _t157 = u_whatBody(el, fn, w, sigs); i_add(_t156, _t157, 1474); }); }
+  case T_While: { long c = ((Obj*)(intptr_t)s)->v0; long b = ((Obj*)(intptr_t)s)->v1; return ({ long _t163 = u_whatExpr(c, fn, w, sigs); long _t164 = u_whatBody(b, fn, w, sigs); i_add(_t163, _t164, 1474); }); }
   case T_Ret: { long e = ((Obj*)(intptr_t)s)->v0; return u_whatExpr(e, fn, w, sigs); }
   case T_Line: { long n = ((Obj*)(intptr_t)s)->v0; return 0L; }
   case T_Jump: { long w = ((Obj*)(intptr_t)s)->v0; return 0L; }
@@ -3698,12 +3701,12 @@ long u_whatExpr(long e, long fn, long w, long sigs) {
   case T_Var: { long s = ((Obj*)(intptr_t)e)->v0; return 0L; }
   case T_StrLit: { long s = ((Obj*)(intptr_t)e)->v0; return 0L; }
   case T_ListLit: { long es = ((Obj*)(intptr_t)e)->v0; return u_whatAll(es, fn, w, sigs); }
-  case T_Bin: { long op = ((Obj*)(intptr_t)e)->v0; long a = ((Obj*)(intptr_t)e)->v1; long b = ((Obj*)(intptr_t)e)->v2; return ({ long _t241 = u_whatExpr(a, fn, w, sigs); long _t242 = u_whatExpr(b, fn, w, sigs); i_add(_t241, _t242, 1485); }); }
-  case T_Call: { long name = ((Obj*)(intptr_t)e)->v0; long args = ((Obj*)(intptr_t)e)->v1; return ({ long _t248 = u_whatAdd(w, (long)(intptr_t)"calls", name, fn); long _t249 = u_whatAll(args, fn, w, sigs); i_add(_t248, _t249, 1485); }); }
-  case T_Match: { long scrut = ((Obj*)(intptr_t)e)->v0; long arms = ((Obj*)(intptr_t)e)->v1; return ({ long _t254 = u_whatExpr(scrut, fn, w, sigs); long _t255 = u_whatArms(arms, fn, w, sigs); i_add(_t254, _t255, 1485); }); }
+  case T_Bin: { long op = ((Obj*)(intptr_t)e)->v0; long a = ((Obj*)(intptr_t)e)->v1; long b = ((Obj*)(intptr_t)e)->v2; return ({ long _t241 = u_whatExpr(a, fn, w, sigs); long _t242 = u_whatExpr(b, fn, w, sigs); i_add(_t241, _t242, 1486); }); }
+  case T_Call: { long name = ((Obj*)(intptr_t)e)->v0; long args = ((Obj*)(intptr_t)e)->v1; return ({ long _t248 = u_whatAdd(w, (long)(intptr_t)"calls", name, fn); long _t249 = u_whatAll(args, fn, w, sigs); i_add(_t248, _t249, 1486); }); }
+  case T_Match: { long scrut = ((Obj*)(intptr_t)e)->v0; long arms = ((Obj*)(intptr_t)e)->v1; return ({ long _t254 = u_whatExpr(scrut, fn, w, sigs); long _t255 = u_whatArms(arms, fn, w, sigs); i_add(_t254, _t255, 1486); }); }
   case T_Field: { long recv = ((Obj*)(intptr_t)e)->v0; long fld = ((Obj*)(intptr_t)e)->v1; return u_whatField(recv, fld, fn, w, sigs); }
   case T_Method: { long recv = ((Obj*)(intptr_t)e)->v0; long name = ((Obj*)(intptr_t)e)->v1; long args = ((Obj*)(intptr_t)e)->v2; return u_whatMethod(recv, name, args, fn, w, sigs); }
-  case T_Each: { long recv = ((Obj*)(intptr_t)e)->v0; long param = ((Obj*)(intptr_t)e)->v1; long body = ((Obj*)(intptr_t)e)->v2; return ({ long _t271 = u_whatExpr(recv, fn, w, sigs); long _t272 = u_whatBody(body, fn, w, sigs); i_add(_t271, _t272, 1485); }); }
+  case T_Each: { long recv = ((Obj*)(intptr_t)e)->v0; long param = ((Obj*)(intptr_t)e)->v1; long body = ((Obj*)(intptr_t)e)->v2; return ({ long _t271 = u_whatExpr(recv, fn, w, sigs); long _t272 = u_whatBody(body, fn, w, sigs); i_add(_t271, _t272, 1486); }); }
   }
   return 0;
   return 0;
@@ -3784,47 +3787,52 @@ long u_whatMethod(long recv, long name, long args, long fn, long w, long sigs) {
 
   if (s_eq(name, (long)(intptr_t)"read")) {
 
-  u_whatAdd(w, (long)(intptr_t)"files", s_concat((long)(intptr_t)"reads ", u_whatPath(l_atc(args, 0L, 1542))), fn);
+  u_whatAdd(w, (long)(intptr_t)"files", s_concat((long)(intptr_t)"reads ", u_whatPath(l_atc(args, 0L, 1543))), fn);
   }
 
   if (s_eq(name, (long)(intptr_t)"write")) {
 
-  u_whatAdd(w, (long)(intptr_t)"files", s_concat((long)(intptr_t)"writes ", u_whatPath(l_atc(args, 0L, 1545))), fn);
+  u_whatAdd(w, (long)(intptr_t)"files", s_concat((long)(intptr_t)"writes ", u_whatPath(l_atc(args, 0L, 1546))), fn);
   }
 
   if (s_eq(name, (long)(intptr_t)"readBytes")) {
 
-  u_whatAdd(w, (long)(intptr_t)"files", s_concat((long)(intptr_t)"reads the bytes of ", u_whatPath(l_atc(args, 0L, 1548))), fn);
+  u_whatAdd(w, (long)(intptr_t)"files", s_concat((long)(intptr_t)"reads the bytes of ", u_whatPath(l_atc(args, 0L, 1549))), fn);
+  }
+
+  if (s_eq(name, (long)(intptr_t)"readBytesAt")) {
+
+  u_whatAdd(w, (long)(intptr_t)"files", s_concat((long)(intptr_t)"reads bytes of ", u_whatPath(l_atc(args, 0L, 1552))), fn);
   }
 
   if (s_eq(name, (long)(intptr_t)"writeBytes")) {
 
-  u_whatAdd(w, (long)(intptr_t)"files", s_concat((long)(intptr_t)"writes bytes to ", u_whatPath(l_atc(args, 0L, 1551))), fn);
+  u_whatAdd(w, (long)(intptr_t)"files", s_concat((long)(intptr_t)"writes bytes to ", u_whatPath(l_atc(args, 0L, 1555))), fn);
   }
 
   if (s_eq(name, (long)(intptr_t)"appendBytes")) {
 
-  u_whatAdd(w, (long)(intptr_t)"files", s_concat((long)(intptr_t)"adds bytes to ", u_whatPath(l_atc(args, 0L, 1554))), fn);
+  u_whatAdd(w, (long)(intptr_t)"files", s_concat((long)(intptr_t)"adds bytes to ", u_whatPath(l_atc(args, 0L, 1558))), fn);
   }
 
   if (s_eq(name, (long)(intptr_t)"append")) {
 
-  u_whatAdd(w, (long)(intptr_t)"files", s_concat((long)(intptr_t)"adds to ", u_whatPath(l_atc(args, 0L, 1557))), fn);
+  u_whatAdd(w, (long)(intptr_t)"files", s_concat((long)(intptr_t)"adds to ", u_whatPath(l_atc(args, 0L, 1561))), fn);
   }
 
   if (s_eq(name, (long)(intptr_t)"list")) {
 
-  u_whatAdd(w, (long)(intptr_t)"files", s_concat((long)(intptr_t)"lists the folder ", u_whatPath(l_atc(args, 0L, 1560))), fn);
+  u_whatAdd(w, (long)(intptr_t)"files", s_concat((long)(intptr_t)"lists the folder ", u_whatPath(l_atc(args, 0L, 1564))), fn);
   }
 
   if (s_eq(name, (long)(intptr_t)"exists")) {
 
-  u_whatAdd(w, (long)(intptr_t)"files", s_concat((long)(intptr_t)"looks for ", u_whatPath(l_atc(args, 0L, 1563))), fn);
+  u_whatAdd(w, (long)(intptr_t)"files", s_concat((long)(intptr_t)"looks for ", u_whatPath(l_atc(args, 0L, 1567))), fn);
   }
 
   if (s_eq(name, (long)(intptr_t)"wait")) {
 
-  u_whatAdd(w, (long)(intptr_t)"files", s_concat((long)(intptr_t)"waits for a change in ", u_whatPath(l_atc(args, 0L, 1566))), fn);
+  u_whatAdd(w, (long)(intptr_t)"files", s_concat((long)(intptr_t)"waits for a change in ", u_whatPath(l_atc(args, 0L, 1570))), fn);
   }
 
   if (s_eq(name, (long)(intptr_t)"sleep")) {
@@ -3834,37 +3842,37 @@ long u_whatMethod(long recv, long name, long args, long fn, long w, long sigs) {
 
   if (s_eq(name, (long)(intptr_t)"rename")) {
 
-  u_whatAdd(w, (long)(intptr_t)"files", s_concat((long)(intptr_t)"renames ", u_whatPath(l_atc(args, 0L, 1572))), fn);
+  u_whatAdd(w, (long)(intptr_t)"files", s_concat((long)(intptr_t)"renames ", u_whatPath(l_atc(args, 0L, 1576))), fn);
   }
 
   if (s_eq(name, (long)(intptr_t)"delete")) {
 
-  u_whatAdd(w, (long)(intptr_t)"files", s_concat((long)(intptr_t)"deletes ", u_whatPath(l_atc(args, 0L, 1575))), fn);
+  u_whatAdd(w, (long)(intptr_t)"files", s_concat((long)(intptr_t)"deletes ", u_whatPath(l_atc(args, 0L, 1579))), fn);
   }
 
   if (s_eq(name, (long)(intptr_t)"send")) {
 
-  u_whatAdd(w, (long)(intptr_t)"mail", s_concat((long)(intptr_t)"sends to ", s_replace(u_whatPath(l_atc(args, 0L, 1578)), (long)(intptr_t)"a path", (long)(intptr_t)"an address")), fn);
+  u_whatAdd(w, (long)(intptr_t)"mail", s_concat((long)(intptr_t)"sends to ", s_replace(u_whatPath(l_atc(args, 0L, 1582)), (long)(intptr_t)"a path", (long)(intptr_t)"an address")), fn);
   }
 
   if ((((((s_eq(name, (long)(intptr_t)"run") || s_eq(name, (long)(intptr_t)"status")) || s_eq(name, (long)(intptr_t)"start")) || s_eq(name, (long)(intptr_t)"try")) || s_eq(name, (long)(intptr_t)"feed")) || s_eq(name, (long)(intptr_t)"output"))) {
 
-  u_whatAdd(w, (long)(intptr_t)"program", s_concat((long)(intptr_t)"runs ", u_whatPath(l_atc(args, 0L, 1581))), fn);
+  u_whatAdd(w, (long)(intptr_t)"program", s_concat((long)(intptr_t)"runs ", u_whatPath(l_atc(args, 0L, 1585))), fn);
   }
 
   if (s_eq(name, (long)(intptr_t)"drive")) {
 
-  u_whatAdd(w, (long)(intptr_t)"program", s_concat(s_concat((long)(intptr_t)"runs ", u_whatPath(l_atc(args, 0L, 1584))), (long)(intptr_t)" on a terminal of its own"), fn);
+  u_whatAdd(w, (long)(intptr_t)"program", s_concat(s_concat((long)(intptr_t)"runs ", u_whatPath(l_atc(args, 0L, 1588))), (long)(intptr_t)" on a terminal of its own"), fn);
   }
 
   if (((s_eq(name, (long)(intptr_t)"fetch") || s_eq(name, (long)(intptr_t)"reach")) || s_eq(name, (long)(intptr_t)"fetchWith"))) {
 
-  u_whatAdd(w, (long)(intptr_t)"net", s_concat((long)(intptr_t)"fetches ", u_whatPath(l_atc(args, 0L, 1587))), fn);
+  u_whatAdd(w, (long)(intptr_t)"net", s_concat((long)(intptr_t)"fetches ", u_whatPath(l_atc(args, 0L, 1591))), fn);
   }
 
   if (s_eq(name, (long)(intptr_t)"post")) {
 
-  u_whatAdd(w, (long)(intptr_t)"net", s_concat((long)(intptr_t)"sends to ", u_whatPath(l_atc(args, 0L, 1590))), fn);
+  u_whatAdd(w, (long)(intptr_t)"net", s_concat((long)(intptr_t)"sends to ", u_whatPath(l_atc(args, 0L, 1594))), fn);
   }
 
   if (s_eq(name, (long)(intptr_t)"request")) {
@@ -3874,12 +3882,12 @@ long u_whatMethod(long recv, long name, long args, long fn, long w, long sigs) {
 
   if (s_eq(name, (long)(intptr_t)"var")) {
 
-  u_whatAdd(w, (long)(intptr_t)"env", s_concat((long)(intptr_t)"reads the variable ", u_whatPath(l_atc(args, 0L, 1596))), fn);
+  u_whatAdd(w, (long)(intptr_t)"env", s_concat((long)(intptr_t)"reads the variable ", u_whatPath(l_atc(args, 0L, 1600))), fn);
   }
 
   if (s_eq(name, (long)(intptr_t)"setVar")) {
 
-  u_whatAdd(w, (long)(intptr_t)"env", s_concat(s_concat((long)(intptr_t)"sets the variable ", u_whatPath(l_atc(args, 0L, 1599))), (long)(intptr_t)" for itself and the programs it runs"), fn);
+  u_whatAdd(w, (long)(intptr_t)"env", s_concat(s_concat((long)(intptr_t)"sets the variable ", u_whatPath(l_atc(args, 0L, 1603))), (long)(intptr_t)" for itself and the programs it runs"), fn);
   }
   }
 
@@ -3908,7 +3916,7 @@ long u_whatPath(long e) {
 }
 long u_isTest(long name) {
 
-  return ((s_len(name) > 5L) && s_eq(s_slicec(name, 0L, 5L, 1624), (long)(intptr_t)"test_"));
+  return ((s_len(name) > 5L) && s_eq(s_slicec(name, 0L, 5L, 1628), (long)(intptr_t)"test_"));
   return 0;
 }
 long u_emitTests(long fns) {
@@ -4010,16 +4018,16 @@ long u_spot(long files, long line) {
   long m = 0;
   long name = 0;
 
-  m = i_div(line, 1000000L, 1675);
+  m = i_div(line, 1000000L, 1679);
 
   name = (long)(intptr_t)"input.smplr";
 
   if ((m < l_len(files))) {
 
-  name = l_atc(files, m, 1678);
+  name = l_atc(files, m, 1682);
   }
 
-  return s_concat(({ long _t21 = s_concat(name, (long)(intptr_t)":"); long _t22 = i_tostr(i_mod(line, 1000000L, 1680)); s_concat(_t21, _t22); }), (long)(intptr_t)": ");
+  return s_concat(({ long _t21 = s_concat(name, (long)(intptr_t)":"); long _t22 = i_tostr(i_mod(line, 1000000L, 1684)); s_concat(_t21, _t22); }), (long)(intptr_t)": ");
   return 0;
 }
 long u_hasMod(long mods, long name) {
@@ -4053,12 +4061,12 @@ long u_modNameOk(long name) {
 
   while ((k < s_len(name))) {
 
-  if ((!u_isAlnum(s_code(s_atc(name, k, 1697))))) {
+  if ((!u_isAlnum(s_code(s_atc(name, k, 1701))))) {
 
   ok = false;
   }
 
-  k = i_add(k, 1L, 1700);
+  k = i_add(k, 1L, 1704);
   }
 
   return ok;
@@ -4086,37 +4094,37 @@ long u_takeUses(long lx, long mine, long queue, long queueLines) {
 
   if (u_isPunct(lx, i, (long)(intptr_t)"{")) {
 
-  depth = i_add(depth, 1L, 1715);
+  depth = i_add(depth, 1L, 1719);
   }
 
   if (u_isPunct(lx, i, (long)(intptr_t)"}")) {
 
-  depth = i_sub(depth, 1L, 1718);
+  depth = i_sub(depth, 1L, 1722);
   }
 
-  if ((((depth == 0L) && u_isWord(lx, i, (long)(intptr_t)"uses")) && u_isStrTok(lx, i_add(i, 1L, 1720)))) {
+  if ((((depth == 0L) && u_isWord(lx, i, (long)(intptr_t)"uses")) && u_isStrTok(lx, i_add(i, 1L, 1724)))) {
 
-  name = u_strAt(lx, i_add(i, 1L, 1721));
+  name = u_strAt(lx, i_add(i, 1L, 1725));
 
   if ((!u_modNameOk(name))) {
 
-  u_failLine(lx, i_add(i, 1L, 1723), (long)(intptr_t)"a module name has only letters, digits and _");
+  u_failLine(lx, i_add(i, 1L, 1727), (long)(intptr_t)"a module name has only letters, digits and _");
   }
 
   l_push(mine, name);
 
   l_push(queue, name);
 
-  l_push(queueLines, l_atc(((R_Lexed*)(intptr_t)lx)->lines, i, 1727));
+  l_push(queueLines, l_atc(((R_Lexed*)(intptr_t)lx)->lines, i, 1731));
 
-  i = i_add(i, 2L, 1728);
+  i = i_add(i, 2L, 1732);
   } else {
 
-  l_push(toks, l_atc(((R_Lexed*)(intptr_t)lx)->toks, i, 1730));
+  l_push(toks, l_atc(((R_Lexed*)(intptr_t)lx)->toks, i, 1734));
 
-  l_push(lines, l_atc(((R_Lexed*)(intptr_t)lx)->lines, i, 1731));
+  l_push(lines, l_atc(((R_Lexed*)(intptr_t)lx)->lines, i, 1735));
 
-  i = i_add(i, 1L, 1732);
+  i = i_add(i, 1L, 1736);
   }
   }
 
@@ -4153,16 +4161,16 @@ long u_qualify(long lx, long mine) {
 
   if ((i > 0L)) {
 
-  afterDot = u_isPunct(lx, i_sub(i, 1L, 1751), (long)(intptr_t)".");
+  afterDot = u_isPunct(lx, i_sub(i, 1L, 1755), (long)(intptr_t)".");
   }
 
   if ((((!s_eq(id, (long)(intptr_t)"")) && (!afterDot)) && u_hasName(mine, id))) {
 
   named = false;
 
-  if (u_isPunct(lx, i_add(i, 1L, 1755), (long)(intptr_t)".")) {
+  if (u_isPunct(lx, i_add(i, 1L, 1759), (long)(intptr_t)".")) {
 
-  named = u_isIdent(lx, i_add(i, 2L, 1756));
+  named = u_isIdent(lx, i_add(i, 2L, 1760));
   }
 
   if ((!named)) {
@@ -4170,18 +4178,18 @@ long u_qualify(long lx, long mine) {
   u_failLine(lx, i, s_concat(s_concat(s_concat(id, (long)(intptr_t)" is a module here: write "), id), (long)(intptr_t)".name for something in it, and give a variable another name"));
   }
 
-  l_push(toks, Ident(({ long _t62 = s_concat(id, (long)(intptr_t)"__"); long _t63 = u_identAt(lx, i_add(i, 2L, 1761)); s_concat(_t62, _t63); })));
-
-  l_push(lines, l_atc(((R_Lexed*)(intptr_t)lx)->lines, i, 1762));
-
-  i = i_add(i, 3L, 1763);
-  } else {
-
-  l_push(toks, l_atc(((R_Lexed*)(intptr_t)lx)->toks, i, 1765));
+  l_push(toks, Ident(({ long _t62 = s_concat(id, (long)(intptr_t)"__"); long _t63 = u_identAt(lx, i_add(i, 2L, 1765)); s_concat(_t62, _t63); })));
 
   l_push(lines, l_atc(((R_Lexed*)(intptr_t)lx)->lines, i, 1766));
 
-  i = i_add(i, 1L, 1767);
+  i = i_add(i, 3L, 1767);
+  } else {
+
+  l_push(toks, l_atc(((R_Lexed*)(intptr_t)lx)->toks, i, 1769));
+
+  l_push(lines, l_atc(((R_Lexed*)(intptr_t)lx)->lines, i, 1770));
+
+  i = i_add(i, 1L, 1771);
   }
   }
 
@@ -4202,9 +4210,9 @@ long u_makeMod(long name, long src, long files, long queue, long queueLines) {
 
   p = u_parse(lx);
 
-  first = u_spot(files, i_add(i_mul(i_sub(l_len(files), 1L, 1778), 1000000L, 1778), 1L, 1778));
+  first = u_spot(files, i_add(i_mul(i_sub(l_len(files), 1L, 1782), 1000000L, 1782), 1L, 1782));
 
-  if ((({ long _t134 = ({ long _t132 = ({ long _t130 = ({ long _t128 = ({ long _t126 = l_len(((R_Prog*)(intptr_t)p)->reads); long _t127 = l_len(((R_Prog*)(intptr_t)p)->writes); i_add(_t126, _t127, 1779); }); long _t129 = l_len(((R_Prog*)(intptr_t)p)->runs); i_add(_t128, _t129, 1779); }); long _t131 = l_len(((R_Prog*)(intptr_t)p)->fetches); i_add(_t130, _t131, 1779); }); long _t133 = l_len(((R_Prog*)(intptr_t)p)->mails); i_add(_t132, _t133, 1779); }); long _t135 = l_len(((R_Prog*)(intptr_t)p)->listens); i_add(_t134, _t135, 1779); }) > 0L)) {
+  if ((({ long _t134 = ({ long _t132 = ({ long _t130 = ({ long _t128 = ({ long _t126 = l_len(((R_Prog*)(intptr_t)p)->reads); long _t127 = l_len(((R_Prog*)(intptr_t)p)->writes); i_add(_t126, _t127, 1783); }); long _t129 = l_len(((R_Prog*)(intptr_t)p)->runs); i_add(_t128, _t129, 1783); }); long _t131 = l_len(((R_Prog*)(intptr_t)p)->fetches); i_add(_t130, _t131, 1783); }); long _t133 = l_len(((R_Prog*)(intptr_t)p)->mails); i_add(_t132, _t133, 1783); }); long _t135 = l_len(((R_Prog*)(intptr_t)p)->listens); i_add(_t134, _t135, 1783); }) > 0L)) {
 
   fail(s_concat(first, (long)(intptr_t)"a module has no reads, writes, runs, fetches, mails or listens line; those belong to the program that uses it"));
   }
@@ -4315,7 +4323,7 @@ long u_joinMods(long mods, long mainLx) {
 
   i = 0L;
 
-  n = i_sub(l_len(((R_Lexed*)(intptr_t)lx)->toks), 1L, 1822);
+  n = i_sub(l_len(((R_Lexed*)(intptr_t)lx)->toks), 1L, 1826);
 
   while ((i < n)) {
 
@@ -4330,7 +4338,7 @@ long u_joinMods(long mods, long mainLx) {
 
   if ((i > 0L)) {
 
-  afterDot = u_isPunct(lx, i_sub(i, 1L, 1830), (long)(intptr_t)".");
+  afterDot = u_isPunct(lx, i_sub(i, 1L, 1834), (long)(intptr_t)".");
   }
 
   if ((((!s_eq(id, (long)(intptr_t)"")) && (!afterDot)) && u_hasName(((R_Mod*)(intptr_t)m)->names, id))) {
@@ -4338,12 +4346,12 @@ long u_joinMods(long mods, long mainLx) {
   l_push(toks, Ident(s_concat(pre, id)));
   } else {
 
-  l_push(toks, l_atc(((R_Lexed*)(intptr_t)lx)->toks, i, 1835));
+  l_push(toks, l_atc(((R_Lexed*)(intptr_t)lx)->toks, i, 1839));
   }
 
-  l_push(lines, l_atc(((R_Lexed*)(intptr_t)lx)->lines, i, 1837));
+  l_push(lines, l_atc(((R_Lexed*)(intptr_t)lx)->lines, i, 1841));
 
-  i = i_add(i, 1L, 1838);
+  i = i_add(i, 1L, 1842);
   }
   }
   }
@@ -4352,11 +4360,11 @@ long u_joinMods(long mods, long mainLx) {
 
   while ((i < l_len(((R_Lexed*)(intptr_t)mainLx)->toks))) {
 
-  l_push(toks, l_atc(((R_Lexed*)(intptr_t)mainLx)->toks, i, 1843));
+  l_push(toks, l_atc(((R_Lexed*)(intptr_t)mainLx)->toks, i, 1847));
 
-  l_push(lines, l_atc(((R_Lexed*)(intptr_t)mainLx)->lines, i, 1844));
+  l_push(lines, l_atc(((R_Lexed*)(intptr_t)mainLx)->lines, i, 1848));
 
-  i = i_add(i, 1L, 1845);
+  i = i_add(i, 1L, 1849);
   }
 
   return Lexed(toks, lines, ((R_Lexed*)(intptr_t)mainLx)->files);
@@ -4422,7 +4430,7 @@ long u_parse(long toks) {
   } else {
   if (u_isWord(toks, i, (long)(intptr_t)"example")) {
 
-  px = u_parseExpr(toks, i_add(i, 1L, 1872));
+  px = u_parseExpr(toks, i_add(i, 1L, 1876));
 
   l_push(pieces, ({ long _t91 = ((R_Parsed*)(intptr_t)px)->node; long _t92 = u_lineOf(toks, i); PieceEx(_t91, _t92); }));
 
@@ -4440,12 +4448,12 @@ long u_parse(long toks) {
 
   if (u_isTypeDef(toks, i)) {
 
-  if ((!u_isWord(toks, i_add(i, 2L, 1882), (long)(intptr_t)"type"))) {
+  if ((!u_isWord(toks, i_add(i, 2L, 1886), (long)(intptr_t)"type"))) {
 
-  u_failTok(toks, i_add(i, 2L, 1883), (long)(intptr_t)"expected the word type");
+  u_failTok(toks, i_add(i, 2L, 1887), (long)(intptr_t)"expected the word type");
   }
 
-  u_expect(toks, i_add(i, 3L, 1885), (long)(intptr_t)"{");
+  u_expect(toks, i_add(i, 3L, 1889), (long)(intptr_t)"{");
 
   if (u_isRecordDef(toks, i)) {
 
@@ -4464,7 +4472,7 @@ long u_parse(long toks) {
   }
   } else {
 
-  if ((!(u_isIdent(toks, i) && u_isPunct(toks, i_add(i, 1L, 1896), (long)(intptr_t)"(")))) {
+  if ((!(u_isIdent(toks, i) && u_isPunct(toks, i_add(i, 1L, 1900), (long)(intptr_t)"(")))) {
 
   u_failTok(toks, i, (long)(intptr_t)"expected a function or a type");
   }
@@ -4491,7 +4499,7 @@ long u_tokAt(long toks, long i) {
 
   if ((i < l_len(((R_Lexed*)(intptr_t)toks)->toks))) {
 
-  r = l_atc(((R_Lexed*)(intptr_t)toks)->toks, i, 1913);
+  r = l_atc(((R_Lexed*)(intptr_t)toks)->toks, i, 1917);
   }
 
   return r;
@@ -4500,11 +4508,11 @@ long u_tokAt(long toks, long i) {
 long u_lineOf(long toks, long i) {
   long r = 0;
 
-  r = ({ long _t13 = ((R_Lexed*)(intptr_t)toks)->lines; long _t14 = i_sub(l_len(((R_Lexed*)(intptr_t)toks)->lines), 1L, 1919); l_atc(_t13, _t14, 1919); });
+  r = ({ long _t13 = ((R_Lexed*)(intptr_t)toks)->lines; long _t14 = i_sub(l_len(((R_Lexed*)(intptr_t)toks)->lines), 1L, 1923); l_atc(_t13, _t14, 1923); });
 
   if ((i < l_len(((R_Lexed*)(intptr_t)toks)->lines))) {
 
-  r = l_atc(((R_Lexed*)(intptr_t)toks)->lines, i, 1921);
+  r = l_atc(((R_Lexed*)(intptr_t)toks)->lines, i, 1925);
   }
 
   return r;
@@ -4565,7 +4573,7 @@ long u_expect(long toks, long i, long p) {
   u_failTok(toks, i, s_concat((long)(intptr_t)"expected ", p));
   }
 
-  return i_add(i, 1L, 1967);
+  return i_add(i, 1L, 1971);
   return 0;
 }
 long u_isKeyword(long toks, long i) {
@@ -4590,7 +4598,7 @@ long u_sep(long toks, long j, long close) {
 
   if (u_isPunct(toks, j, (long)(intptr_t)",")) {
 
-  r = i_add(j, 1L, 1985);
+  r = i_add(j, 1L, 1989);
   } else {
 
   if ((!u_isPunct(toks, j, close))) {
@@ -4610,11 +4618,11 @@ long u_parseType(long toks, long i) {
 
   ty = u_expectIdent(toks, i, (long)(intptr_t)"a type");
 
-  k = i_add(i, 1L, 1997);
+  k = i_add(i, 1L, 2001);
 
   if (u_isPunct(toks, k, (long)(intptr_t)"[")) {
 
-  inner = u_parseType(toks, i_add(k, 1L, 1999));
+  inner = u_parseType(toks, i_add(k, 1L, 2003));
 
   ty = s_concat(({ long _t36 = s_concat(ty, (long)(intptr_t)"["); long _t37 = ((R_PType*)(intptr_t)inner)->ty; s_concat(_t36, _t37); }), (long)(intptr_t)"]");
 
@@ -4622,7 +4630,7 @@ long u_parseType(long toks, long i) {
 
   while (u_isPunct(toks, k, (long)(intptr_t)",")) {
 
-  more = u_parseType(toks, i_add(k, 1L, 2003));
+  more = u_parseType(toks, i_add(k, 1L, 2007));
 
   k = ((R_PType*)(intptr_t)more)->next;
   }
@@ -4645,12 +4653,12 @@ long u_parseType(long toks, long i) {
 }
 long u_isTypeDef(long toks, long i) {
 
-  return (u_isIdent(toks, i) && u_isPunct(toks, i_add(i, 1L, 2019), (long)(intptr_t)"="));
+  return (u_isIdent(toks, i) && u_isPunct(toks, i_add(i, 1L, 2023), (long)(intptr_t)"="));
   return 0;
 }
 long u_isRecordDef(long toks, long i) {
 
-  return u_isPunct(toks, i_add(i, 5L, 2023), (long)(intptr_t)":");
+  return u_isPunct(toks, i_add(i, 5L, 2027), (long)(intptr_t)":");
   return 0;
 }
 long u_parseRecord(long toks, long i) {
@@ -4667,19 +4675,19 @@ long u_parseRecord(long toks, long i) {
 
   ftypes = l_new();
 
-  j = i_add(i, 4L, 2030);
+  j = i_add(i, 4L, 2034);
 
   while (u_inBlock(toks, j)) {
 
   u_once(fields, u_expectIdent(toks, j, (long)(intptr_t)"a field name"), toks, j);
 
-  j = i_add(j, 1L, 2033);
+  j = i_add(j, 1L, 2037);
 
   ty = (long)(intptr_t)"Int";
 
   if (u_isPunct(toks, j, (long)(intptr_t)":")) {
 
-  pt = u_parseType(toks, i_add(j, 1L, 2036));
+  pt = u_parseType(toks, i_add(j, 1L, 2040));
 
   ty = ((R_PType*)(intptr_t)pt)->ty;
 
@@ -4690,7 +4698,7 @@ long u_parseRecord(long toks, long i) {
 
   if (u_isPunct(toks, j, (long)(intptr_t)",")) {
 
-  j = i_add(j, 1L, 2042);
+  j = i_add(j, 1L, 2046);
   }
   }
 
@@ -4709,19 +4717,19 @@ long u_parseTypeDef(long toks, long i, long seen) {
 
   cases = l_new();
 
-  j = i_add(i, 4L, 2051);
+  j = i_add(i, 4L, 2055);
 
   while (u_inBlock(toks, j)) {
 
   cn = u_once(seen, u_expectIdent(toks, j, (long)(intptr_t)"a case name"), toks, j);
 
-  j = i_add(j, 1L, 2054);
+  j = i_add(j, 1L, 2058);
 
   ptypes = l_new();
 
   if (u_isPunct(toks, j, (long)(intptr_t)"(")) {
 
-  j = i_add(j, 1L, 2057);
+  j = i_add(j, 1L, 2061);
 
   while (u_inArgs(toks, j)) {
 
@@ -4749,7 +4757,7 @@ long u_parseFn(long toks, long i) {
 
   name = u_identAt(toks, i);
 
-  pp = u_parseParams(toks, i_add(i, 1L, 2072));
+  pp = u_parseParams(toks, i_add(i, 1L, 2076));
 
   rt = u_parseRet(toks, ((R_PNames*)(intptr_t)pp)->next);
 
@@ -4769,19 +4777,19 @@ long u_parseParams(long toks, long i) {
 
   types = l_new();
 
-  j = i_add(i, 1L, 2082);
+  j = i_add(i, 1L, 2086);
 
   while (u_inArgs(toks, j)) {
 
   u_once(names, u_expectIdent(toks, j, (long)(intptr_t)"a parameter name"), toks, j);
 
-  j = i_add(j, 1L, 2085);
+  j = i_add(j, 1L, 2089);
 
   ty = (long)(intptr_t)"";
 
   if (u_isPunct(toks, j, (long)(intptr_t)":")) {
 
-  pt = u_parseType(toks, i_add(j, 1L, 2088));
+  pt = u_parseType(toks, i_add(j, 1L, 2092));
 
   ty = ((R_PType*)(intptr_t)pt)->ty;
 
@@ -4811,7 +4819,7 @@ long u_parseRet(long toks, long j) {
 
   if (u_isPunct(toks, k, (long)(intptr_t)":")) {
 
-  pt = u_parseType(toks, i_add(k, 1L, 2105));
+  pt = u_parseType(toks, i_add(k, 1L, 2109));
 
   ret = ((R_PType*)(intptr_t)pt)->ty;
 
@@ -4820,16 +4828,16 @@ long u_parseRet(long toks, long j) {
 
   while (u_isPunct(toks, k, (long)(intptr_t)"!")) {
 
-  eff = u_expectIdent(toks, i_add(k, 1L, 2110), (long)(intptr_t)"an effect name");
+  eff = u_expectIdent(toks, i_add(k, 1L, 2114), (long)(intptr_t)"an effect name");
 
   if ((!((s_eq(eff, (long)(intptr_t)"IO") || s_eq(eff, (long)(intptr_t)"Fail")) || s_eq(eff, (long)(intptr_t)"Mut")))) {
 
-  u_failLine(toks, i_add(k, 1L, 2112), s_concat(s_concat((long)(intptr_t)"no effect named ", eff), (long)(intptr_t)"; the effects are !IO, !Fail and !Mut"));
+  u_failLine(toks, i_add(k, 1L, 2116), s_concat(s_concat((long)(intptr_t)"no effect named ", eff), (long)(intptr_t)"; the effects are !IO, !Fail and !Mut"));
   }
 
   l_push(effs, eff);
 
-  k = i_add(k, 2L, 2115);
+  k = i_add(k, 2L, 2119);
   }
 
   if (u_isPunct(toks, k, (long)(intptr_t)":")) {
@@ -4937,15 +4945,15 @@ long u_parseStmt(long toks, long i) {
 
   if (u_isWord(toks, i, (long)(intptr_t)"break")) {
 
-  return PStmt(Jump((long)(intptr_t)"break"), i_add(i, 1L, 2191));
+  return PStmt(Jump((long)(intptr_t)"break"), i_add(i, 1L, 2195));
   }
 
   if (u_isWord(toks, i, (long)(intptr_t)"continue")) {
 
-  return PStmt(Jump((long)(intptr_t)"continue"), i_add(i, 1L, 2194));
+  return PStmt(Jump((long)(intptr_t)"continue"), i_add(i, 1L, 2198));
   }
 
-  if (((u_isWord(toks, i, (long)(intptr_t)"for") && u_isIdent(toks, i_add(i, 1L, 2196))) && u_isWord(toks, i_add(i, 2L, 2196), (long)(intptr_t)"in"))) {
+  if (((u_isWord(toks, i, (long)(intptr_t)"for") && u_isIdent(toks, i_add(i, 1L, 2200))) && u_isWord(toks, i_add(i, 2L, 2200), (long)(intptr_t)"in"))) {
 
   return u_parseFor(toks, i);
   }
@@ -4957,7 +4965,7 @@ long u_parseStmt(long toks, long i) {
 
   if (u_isAssign(toks, i)) {
 
-  ae = u_parseExpr(toks, i_add(i, 2L, 2203));
+  ae = u_parseExpr(toks, i_add(i, 2L, 2207));
 
   return ({ long _t50 = ({ long _t48 = u_expectIdent(toks, i, (long)(intptr_t)"a name"); long _t49 = ((R_Parsed*)(intptr_t)ae)->node; Let(_t48, (long)(intptr_t)"", _t49); }); long _t51 = ((R_Parsed*)(intptr_t)ae)->next; PStmt(_t50, _t51); });
   }
@@ -4966,7 +4974,7 @@ long u_parseStmt(long toks, long i) {
 
   if ((u_isPunct(toks, ((R_Parsed*)(intptr_t)e)->next, (long)(intptr_t)"=") && (!s_eq(u_fieldName(((R_Parsed*)(intptr_t)e)->node), (long)(intptr_t)"")))) {
 
-  v = u_parseExpr(toks, i_add(((R_Parsed*)(intptr_t)e)->next, 1L, 2209));
+  v = u_parseExpr(toks, i_add(((R_Parsed*)(intptr_t)e)->next, 1L, 2213));
 
   return ({ long _t59 = Bare(({ long _t56 = u_fieldRecv(((R_Parsed*)(intptr_t)e)->node); long _t57 = s_concat((long)(intptr_t)"=", u_fieldName(((R_Parsed*)(intptr_t)e)->node)); long _t58 = l_with(l_new(), ((R_Parsed*)(intptr_t)v)->node); Method(_t56, _t57, _t58); })); long _t60 = ((R_Parsed*)(intptr_t)v)->next; PStmt(_t59, _t60); });
   }
@@ -5024,9 +5032,9 @@ long u_parseFor(long toks, long i) {
   long hi = 0;
   long b = 0;
 
-  param = u_expectIdent(toks, i_add(i, 1L, 2254), (long)(intptr_t)"a name for each item");
+  param = u_expectIdent(toks, i_add(i, 1L, 2258), (long)(intptr_t)"a name for each item");
 
-  lo = u_parseAdd(toks, i_add(i, 3L, 2255));
+  lo = u_parseAdd(toks, i_add(i, 3L, 2259));
 
   recv = ((R_Parsed*)(intptr_t)lo)->node;
 
@@ -5034,7 +5042,7 @@ long u_parseFor(long toks, long i) {
 
   if (u_isPunct(toks, k, (long)(intptr_t)"..")) {
 
-  k = i_add(k, 1L, 2259);
+  k = i_add(k, 1L, 2263);
 
   more = 0L;
 
@@ -5042,7 +5050,7 @@ long u_parseFor(long toks, long i) {
 
   more = 1L;
 
-  k = i_add(k, 1L, 2263);
+  k = i_add(k, 1L, 2267);
   }
 
   hi = u_parseAdd(toks, k);
@@ -5062,19 +5070,19 @@ long u_parseFor(long toks, long i) {
 long u_parseReturn(long toks, long i) {
   long re = 0;
 
-  if (u_isPunct(toks, i_add(i, 1L, 2276), (long)(intptr_t)"}")) {
+  if (u_isPunct(toks, i_add(i, 1L, 2280), (long)(intptr_t)"}")) {
 
-  return PStmt(Ret(Num(0L)), i_add(i, 1L, 2277));
+  return PStmt(Ret(Num(0L)), i_add(i, 1L, 2281));
   }
 
-  re = u_parseExpr(toks, i_add(i, 1L, 2279));
+  re = u_parseExpr(toks, i_add(i, 1L, 2283));
 
   return ({ long _t17 = Ret(((R_Parsed*)(intptr_t)re)->node); long _t18 = ((R_Parsed*)(intptr_t)re)->next; PStmt(_t17, _t18); });
   return 0;
 }
 long u_isTypedAssign(long toks, long i) {
 
-  return (u_isIdent(toks, i) && u_isPunct(toks, i_add(i, 1L, 2287), (long)(intptr_t)":"));
+  return (u_isIdent(toks, i) && u_isPunct(toks, i_add(i, 1L, 2291), (long)(intptr_t)":"));
   return 0;
 }
 long u_parseTypedLet(long toks, long i) {
@@ -5084,7 +5092,7 @@ long u_parseTypedLet(long toks, long i) {
 
   name = u_expectIdent(toks, i, (long)(intptr_t)"a name");
 
-  pt = u_parseType(toks, i_add(i, 2L, 2292));
+  pt = u_parseType(toks, i_add(i, 2L, 2296));
 
   ae = u_parseExpr(toks, u_expect(toks, ((R_PType*)(intptr_t)pt)->next, (long)(intptr_t)"="));
 
@@ -5099,7 +5107,7 @@ long u_parseIf(long toks, long i) {
   long inner = 0;
   long eb = 0;
 
-  c = u_parseExpr(toks, i_add(i, 1L, 2299));
+  c = u_parseExpr(toks, i_add(i, 1L, 2303));
 
   tb = u_parseBlock(toks, ((R_Parsed*)(intptr_t)c)->next);
 
@@ -5109,16 +5117,16 @@ long u_parseIf(long toks, long i) {
 
   if (u_isWord(toks, ((R_PBody*)(intptr_t)tb)->next, (long)(intptr_t)"else")) {
 
-  if (u_isWord(toks, i_add(((R_PBody*)(intptr_t)tb)->next, 1L, 2304), (long)(intptr_t)"if")) {
+  if (u_isWord(toks, i_add(((R_PBody*)(intptr_t)tb)->next, 1L, 2308), (long)(intptr_t)"if")) {
 
-  inner = u_parseIf(toks, i_add(((R_PBody*)(intptr_t)tb)->next, 1L, 2305));
+  inner = u_parseIf(toks, i_add(((R_PBody*)(intptr_t)tb)->next, 1L, 2309));
 
   l_push(els, ((R_PStmt*)(intptr_t)inner)->node);
 
   nxt = ((R_PStmt*)(intptr_t)inner)->next;
   } else {
 
-  eb = u_parseBlock(toks, i_add(((R_PBody*)(intptr_t)tb)->next, 1L, 2309));
+  eb = u_parseBlock(toks, i_add(((R_PBody*)(intptr_t)tb)->next, 1L, 2313));
 
   els = ((R_PBody*)(intptr_t)eb)->body;
 
@@ -5149,13 +5157,13 @@ long u_spins(long toks, long from, long to) {
   r = false;
   }
 
-  if ((u_isPunct(toks, i_add(k, 1L, 2329), (long)(intptr_t)"(") && (!u_isPunct(toks, i_sub(k, 1L, 2329), (long)(intptr_t)".")))) {
+  if ((u_isPunct(toks, i_add(k, 1L, 2333), (long)(intptr_t)"(") && (!u_isPunct(toks, i_sub(k, 1L, 2333), (long)(intptr_t)".")))) {
 
   r = false;
   }
   }
 
-  k = i_add(k, 1L, 2333);
+  k = i_add(k, 1L, 2337);
   }
 
   return r;
@@ -5165,11 +5173,11 @@ long u_parseWhile(long toks, long i) {
   long c = 0;
   long b = 0;
 
-  c = u_parseExpr(toks, i_add(i, 1L, 2339));
+  c = u_parseExpr(toks, i_add(i, 1L, 2343));
 
   b = u_parseBlock(toks, ((R_Parsed*)(intptr_t)c)->next);
 
-  if (((u_isWord(toks, i_add(i, 1L, 2341), (long)(intptr_t)"true") && (((R_Parsed*)(intptr_t)c)->next == i_add(i, 2L, 2341))) && ({ long _t16 = ((R_Parsed*)(intptr_t)c)->next; long _t17 = ((R_PBody*)(intptr_t)b)->next; u_spins(toks, _t16, _t17); }))) {
+  if (((u_isWord(toks, i_add(i, 1L, 2345), (long)(intptr_t)"true") && (((R_Parsed*)(intptr_t)c)->next == i_add(i, 2L, 2345))) && ({ long _t16 = ((R_Parsed*)(intptr_t)c)->next; long _t17 = ((R_PBody*)(intptr_t)b)->next; u_spins(toks, _t16, _t17); }))) {
 
   u_failLine(toks, i, (long)(intptr_t)"this loop never ends and never waits, so it would keep the processor busy; wait in it with sys.stdinLine, sys.files.wait(path) or sys.clock.sleep(ms), or leave it with break");
   }
@@ -5191,7 +5199,7 @@ long u_parseExpr(long toks, long pos) {
 
   while (u_isPunct(toks, i, (long)(intptr_t)"||")) {
 
-  r = u_parseAnd(toks, i_add(i, 1L, 2352));
+  r = u_parseAnd(toks, i_add(i, 1L, 2356));
 
   node = Bin((long)(intptr_t)"||", node, ((R_Parsed*)(intptr_t)r)->node);
 
@@ -5215,7 +5223,7 @@ long u_parseAnd(long toks, long pos) {
 
   while (u_isPunct(toks, i, (long)(intptr_t)"&&")) {
 
-  r = u_parseCmp(toks, i_add(i, 1L, 2364));
+  r = u_parseCmp(toks, i_add(i, 1L, 2368));
 
   node = Bin((long)(intptr_t)"&&", node, ((R_Parsed*)(intptr_t)r)->node);
 
@@ -5242,7 +5250,7 @@ long u_parseCmp(long toks, long pos) {
 
   op = u_punctAt(toks, i);
 
-  r = u_parseAdd(toks, i_add(i, 1L, 2377));
+  r = u_parseAdd(toks, i_add(i, 1L, 2381));
 
   if (s_eq(op, (long)(intptr_t)"!=")) {
 
@@ -5275,7 +5283,7 @@ long u_parseAdd(long toks, long pos) {
 
   op = u_punctAt(toks, i);
 
-  r = u_parseTerm(toks, i_add(i, 1L, 2394));
+  r = u_parseTerm(toks, i_add(i, 1L, 2398));
 
   node = Bin(op, node, ((R_Parsed*)(intptr_t)r)->node);
 
@@ -5302,7 +5310,7 @@ long u_parseTerm(long toks, long pos) {
 
   op = u_punctAt(toks, i);
 
-  r = u_parsePostfix(toks, i_add(i, 1L, 2407));
+  r = u_parsePostfix(toks, i_add(i, 1L, 2411));
 
   node = Bin(op, node, ((R_Parsed*)(intptr_t)r)->node);
 
@@ -5329,12 +5337,12 @@ long u_parsePostfix(long toks, long pos) {
 
   if (u_isPunct(toks, i, (long)(intptr_t)"?")) {
 
-  i = i_add(i, 1L, 2420);
+  i = i_add(i, 1L, 2424);
   }
 
   while (u_isPunct(toks, i, (long)(intptr_t)".")) {
 
-  if (u_isWord(toks, i_add(i, 1L, 2423), (long)(intptr_t)"match")) {
+  if (u_isWord(toks, i_add(i, 1L, 2427), (long)(intptr_t)"match")) {
 
   pm = u_parseMatch(toks, node, i);
 
@@ -5343,7 +5351,7 @@ long u_parsePostfix(long toks, long pos) {
   i = ((R_Parsed*)(intptr_t)pm)->next;
   } else {
 
-  if (u_isWord(toks, i_add(i, 1L, 2428), (long)(intptr_t)"each")) {
+  if (u_isWord(toks, i_add(i, 1L, 2432), (long)(intptr_t)"each")) {
 
   pe = u_parseEach(toks, node, i);
 
@@ -5352,11 +5360,11 @@ long u_parsePostfix(long toks, long pos) {
   i = ((R_Parsed*)(intptr_t)pe)->next;
   } else {
 
-  name = u_expectIdent(toks, i_add(i, 1L, 2433), (long)(intptr_t)"a name after the dot");
+  name = u_expectIdent(toks, i_add(i, 1L, 2437), (long)(intptr_t)"a name after the dot");
 
-  if (u_isPunct(toks, i_add(i, 2L, 2434), (long)(intptr_t)"(")) {
+  if (u_isPunct(toks, i_add(i, 2L, 2438), (long)(intptr_t)"(")) {
 
-  pa = u_parseArgs(toks, i_add(i, 2L, 2435));
+  pa = u_parseArgs(toks, i_add(i, 2L, 2439));
 
   node = Method(node, name, ((R_PArgs*)(intptr_t)pa)->list);
 
@@ -5365,14 +5373,14 @@ long u_parsePostfix(long toks, long pos) {
 
   node = Field(node, name);
 
-  i = i_add(i, 2L, 2440);
+  i = i_add(i, 2L, 2444);
   }
   }
   }
 
   if (u_isPunct(toks, i, (long)(intptr_t)"?")) {
 
-  i = i_add(i, 1L, 2445);
+  i = i_add(i, 1L, 2449);
   }
   }
 
@@ -5383,16 +5391,16 @@ long u_parseEach(long toks, long recv, long i) {
   long param = 0;
   long b = 0;
 
-  u_expect(toks, i_add(i, 2L, 2453), (long)(intptr_t)"{");
+  u_expect(toks, i_add(i, 2L, 2457), (long)(intptr_t)"{");
 
-  param = u_expectIdent(toks, i_add(i, 3L, 2454), (long)(intptr_t)"a name for each item");
+  param = u_expectIdent(toks, i_add(i, 3L, 2458), (long)(intptr_t)"a name for each item");
 
-  if ((!u_isWord(toks, i_add(i, 4L, 2455), (long)(intptr_t)"in"))) {
+  if ((!u_isWord(toks, i_add(i, 4L, 2459), (long)(intptr_t)"in"))) {
 
-  u_failTok(toks, i_add(i, 4L, 2456), (long)(intptr_t)"expected the word in");
+  u_failTok(toks, i_add(i, 4L, 2460), (long)(intptr_t)"expected the word in");
   }
 
-  b = u_parseStmts(toks, i_add(i, 5L, 2458));
+  b = u_parseStmts(toks, i_add(i, 5L, 2462));
 
   return ({ long _t24 = Each(recv, param, ((R_PBody*)(intptr_t)b)->body); long _t25 = ((R_PBody*)(intptr_t)b)->next; Parsed(_t24, _t25); });
   return 0;
@@ -5400,9 +5408,9 @@ long u_parseEach(long toks, long recv, long i) {
 long u_parseFactor(long toks, long pos) {
 
   switch (((Obj*)(intptr_t)u_tokAt(toks, pos))->tag) {
-  case T_Int: { long v = ((Obj*)(intptr_t)u_tokAt(toks, pos))->v0; return Parsed(Num(v), i_add(pos, 1L, 2463)); }
-  case T_Float: { long s = ((Obj*)(intptr_t)u_tokAt(toks, pos))->v0; return Parsed(FloatLit(s), i_add(pos, 1L, 2463)); }
-  case T_Str: { long s = ((Obj*)(intptr_t)u_tokAt(toks, pos))->v0; return Parsed(StrLit(s), i_add(pos, 1L, 2463)); }
+  case T_Int: { long v = ((Obj*)(intptr_t)u_tokAt(toks, pos))->v0; return Parsed(Num(v), i_add(pos, 1L, 2467)); }
+  case T_Float: { long s = ((Obj*)(intptr_t)u_tokAt(toks, pos))->v0; return Parsed(FloatLit(s), i_add(pos, 1L, 2467)); }
+  case T_Str: { long s = ((Obj*)(intptr_t)u_tokAt(toks, pos))->v0; return Parsed(StrLit(s), i_add(pos, 1L, 2467)); }
   case T_Ident: { long s = ((Obj*)(intptr_t)u_tokAt(toks, pos))->v0; return u_parseIdentFactor(toks, pos); }
   case T_Punct: { long p = ((Obj*)(intptr_t)u_tokAt(toks, pos))->v0; return u_parsePunctFactor(toks, pos); }
   case T_Eof: { return Parsed(Num(u_failTok(toks, pos, (long)(intptr_t)"expected a value")), pos); }
@@ -5426,7 +5434,7 @@ long u_parsePunctFactor(long toks, long pos) {
 
   if (u_isPunct(toks, pos, (long)(intptr_t)"!")) {
 
-  g = u_parsePostfix(toks, i_add(pos, 1L, 2482));
+  g = u_parsePostfix(toks, i_add(pos, 1L, 2486));
 
   return ({ long _t30 = Field(((R_Parsed*)(intptr_t)g)->node, (long)(intptr_t)"not"); long _t31 = ((R_Parsed*)(intptr_t)g)->next; Parsed(_t30, _t31); });
   }
@@ -5436,14 +5444,14 @@ long u_parsePunctFactor(long toks, long pos) {
   u_failTok(toks, pos, (long)(intptr_t)"expected a value");
   }
 
-  if ((u_isIdent(toks, i_add(pos, 1L, 2490)) || u_isPunct(toks, i_add(pos, 1L, 2490), (long)(intptr_t)"("))) {
+  if ((u_isIdent(toks, i_add(pos, 1L, 2494)) || u_isPunct(toks, i_add(pos, 1L, 2494), (long)(intptr_t)"("))) {
 
-  g = u_parsePostfix(toks, i_add(pos, 1L, 2491));
+  g = u_parsePostfix(toks, i_add(pos, 1L, 2495));
 
   return ({ long _t39 = ({ long _t37 = Num(0L); long _t38 = ((R_Parsed*)(intptr_t)g)->node; Bin((long)(intptr_t)"u-", _t37, _t38); }); long _t40 = ((R_Parsed*)(intptr_t)g)->next; Parsed(_t39, _t40); });
   }
 
-  f = u_parseFactor(toks, i_add(pos, 1L, 2494));
+  f = u_parseFactor(toks, i_add(pos, 1L, 2498));
 
   return ({ long _t49 = ({ long _t47 = Num(0L); long _t48 = ((R_Parsed*)(intptr_t)f)->node; Bin((long)(intptr_t)"u-", _t47, _t48); }); long _t50 = ((R_Parsed*)(intptr_t)f)->next; Parsed(_t49, _t50); });
   return 0;
@@ -5455,7 +5463,7 @@ long u_parseList(long toks, long pos) {
 
   elems = l_new();
 
-  j = i_add(pos, 1L, 2501);
+  j = i_add(pos, 1L, 2505);
 
   while (((!u_isPunct(toks, j, (long)(intptr_t)"]")) && u_notEof(toks, j))) {
 
@@ -5477,21 +5485,21 @@ long u_parseIdentFactor(long toks, long pos) {
 
   name = u_expectIdent(toks, pos, (long)(intptr_t)"a value");
 
-  if ((s_eq(name, (long)(intptr_t)"Map") && u_isPunct(toks, i_add(pos, 1L, 2513), (long)(intptr_t)"["))) {
+  if ((s_eq(name, (long)(intptr_t)"Map") && u_isPunct(toks, i_add(pos, 1L, 2517), (long)(intptr_t)"["))) {
 
   pt = u_parseType(toks, pos);
 
-  if ((u_isPunct(toks, ((R_PType*)(intptr_t)pt)->next, (long)(intptr_t)"(") && u_isPunct(toks, i_add(((R_PType*)(intptr_t)pt)->next, 1L, 2515), (long)(intptr_t)")"))) {
+  if ((u_isPunct(toks, ((R_PType*)(intptr_t)pt)->next, (long)(intptr_t)"(") && u_isPunct(toks, i_add(((R_PType*)(intptr_t)pt)->next, 1L, 2519), (long)(intptr_t)")"))) {
 
-  return ({ long _t26 = Call(((R_PType*)(intptr_t)pt)->ty, l_new()); long _t27 = i_add(((R_PType*)(intptr_t)pt)->next, 2L, 2516); Parsed(_t26, _t27); });
+  return ({ long _t26 = Call(((R_PType*)(intptr_t)pt)->ty, l_new()); long _t27 = i_add(((R_PType*)(intptr_t)pt)->next, 2L, 2520); Parsed(_t26, _t27); });
   }
   }
 
-  r = Parsed(Var(name), i_add(pos, 1L, 2519));
+  r = Parsed(Var(name), i_add(pos, 1L, 2523));
 
-  if (u_isPunct(toks, i_add(pos, 1L, 2520), (long)(intptr_t)"(")) {
+  if (u_isPunct(toks, i_add(pos, 1L, 2524), (long)(intptr_t)"(")) {
 
-  pa = u_parseArgs(toks, i_add(pos, 1L, 2521));
+  pa = u_parseArgs(toks, i_add(pos, 1L, 2525));
 
   r = ({ long _t32 = Call(name, ((R_PArgs*)(intptr_t)pa)->list); long _t33 = ((R_PArgs*)(intptr_t)pa)->next; Parsed(_t32, _t33); });
   }
@@ -5502,7 +5510,7 @@ long u_parseIdentFactor(long toks, long pos) {
 long u_parseParen(long toks, long pos) {
   long inner = 0;
 
-  inner = u_parseExpr(toks, i_add(pos, 1L, 2528));
+  inner = u_parseExpr(toks, i_add(pos, 1L, 2532));
 
   return ({ long _t13 = ((R_Parsed*)(intptr_t)inner)->node; long _t14 = u_expect(toks, ((R_Parsed*)(intptr_t)inner)->next, (long)(intptr_t)")"); Parsed(_t13, _t14); });
   return 0;
@@ -5514,13 +5522,13 @@ long u_parseArgs(long toks, long i) {
 
   list = l_new();
 
-  j = i_add(i, 1L, 2534);
+  j = i_add(i, 1L, 2538);
 
   while (u_inArgs(toks, j)) {
 
   if (u_isAssign(toks, j)) {
 
-  j = i_add(j, 2L, 2537);
+  j = i_add(j, 2L, 2541);
   }
 
   e = u_parseExpr(toks, j);
@@ -5540,7 +5548,7 @@ long u_parseMatch(long toks, long scrut, long i) {
 
   arms = l_new();
 
-  j = u_expect(toks, i_add(i, 2L, 2548), (long)(intptr_t)"{");
+  j = u_expect(toks, i_add(i, 2L, 2552), (long)(intptr_t)"{");
 
   while (u_inBlock(toks, j)) {
 
@@ -5564,17 +5572,17 @@ long u_parseArm(long toks, long j) {
 
   binds = l_new();
 
-  k = i_add(j, 1L, 2560);
+  k = i_add(j, 1L, 2564);
 
   if (u_isPunct(toks, k, (long)(intptr_t)"(")) {
 
-  k = i_add(k, 1L, 2562);
+  k = i_add(k, 1L, 2566);
 
   while (u_inArgs(toks, k)) {
 
   l_push(binds, u_expectIdent(toks, k, (long)(intptr_t)"a name"));
 
-  k = u_sep(toks, i_add(k, 1L, 2565), (long)(intptr_t)")");
+  k = u_sep(toks, i_add(k, 1L, 2569), (long)(intptr_t)")");
   }
 
   k = u_expect(toks, k, (long)(intptr_t)")");
@@ -5623,9 +5631,9 @@ long u_emitEnumType(long t) {
   out = s_concat(out, (long)(intptr_t)",");
   }
 
-  out = ({ long _t27 = s_concat(out, (long)(intptr_t)" "); long _t28 = ((R_Case*)(intptr_t)l_atc(((R_TyDef*)(intptr_t)t)->cases, k, 2595))->cname; s_concat(_t27, _t28); });
+  out = ({ long _t27 = s_concat(out, (long)(intptr_t)" "); long _t28 = ((R_Case*)(intptr_t)l_atc(((R_TyDef*)(intptr_t)t)->cases, k, 2599))->cname; s_concat(_t27, _t28); });
 
-  k = i_add(k, 1L, 2596);
+  k = i_add(k, 1L, 2600);
   }
 
   return s_concat(out, (long)(intptr_t)" };");
@@ -5652,9 +5660,9 @@ long u_emitBoxedType(long t) {
   out = s_concat(out, (long)(intptr_t)",");
   }
 
-  out = ({ long _t47 = s_concat(out, (long)(intptr_t)" T_"); long _t48 = ((R_Case*)(intptr_t)l_atc(((R_TyDef*)(intptr_t)t)->cases, k, 2609))->cname; s_concat(_t47, _t48); });
+  out = ({ long _t47 = s_concat(out, (long)(intptr_t)" T_"); long _t48 = ((R_Case*)(intptr_t)l_atc(((R_TyDef*)(intptr_t)t)->cases, k, 2613))->cname; s_concat(_t47, _t48); });
 
-  k = i_add(k, 1L, 2610);
+  k = i_add(k, 1L, 2614);
   }
 
   out = s_concat(out, (long)(intptr_t)" };");
@@ -5663,9 +5671,9 @@ long u_emitBoxedType(long t) {
 
   while ((k < m)) {
 
-  cn = ((R_Case*)(intptr_t)l_atc(((R_TyDef*)(intptr_t)t)->cases, k, 2615))->cname;
+  cn = ((R_Case*)(intptr_t)l_atc(((R_TyDef*)(intptr_t)t)->cases, k, 2619))->cname;
 
-  ar = ((R_Case*)(intptr_t)l_atc(((R_TyDef*)(intptr_t)t)->cases, k, 2616))->arity;
+  ar = ((R_Case*)(intptr_t)l_atc(((R_TyDef*)(intptr_t)t)->cases, k, 2620))->arity;
 
   if ((ar > 8L)) {
 
@@ -5681,7 +5689,7 @@ long u_emitBoxedType(long t) {
 
   out = s_concat(({ long _t65 = s_concat(s_concat(s_concat(s_concat(s_concat(({ long _t63 = s_concat(s_concat(s_concat(out, (long)(intptr_t)"\nlong "), cn), (long)(intptr_t)"("); long _t64 = u_ctorParams(ar); s_concat(_t63, _t64); }), (long)(intptr_t)") { return "), mkName), (long)(intptr_t)"(T_"), cn), (long)(intptr_t)", "); long _t66 = u_ctorArgs(ar); s_concat(_t65, _t66); }), (long)(intptr_t)"); }");
 
-  k = i_add(k, 1L, 2625);
+  k = i_add(k, 1L, 2629);
   }
 
   return out;
@@ -5700,12 +5708,12 @@ long u_hasPayload(long t) {
 
   while ((k < m)) {
 
-  if ((((R_Case*)(intptr_t)l_atc(((R_TyDef*)(intptr_t)t)->cases, k, 2635))->arity > 0L)) {
+  if ((((R_Case*)(intptr_t)l_atc(((R_TyDef*)(intptr_t)t)->cases, k, 2639))->arity > 0L)) {
 
   has = true;
   }
 
-  k = i_add(k, 1L, 2638);
+  k = i_add(k, 1L, 2642);
   }
 
   return has;
@@ -5725,9 +5733,9 @@ long u_emitRecord(long rec) {
 
   while ((k < m)) {
 
-  out = s_concat(({ long _t35 = s_concat(out, (long)(intptr_t)" long "); long _t36 = l_atc(((R_RecDef*)(intptr_t)rec)->fields, k, 2648); s_concat(_t35, _t36); }), (long)(intptr_t)";");
+  out = s_concat(({ long _t35 = s_concat(out, (long)(intptr_t)" long "); long _t36 = l_atc(((R_RecDef*)(intptr_t)rec)->fields, k, 2652); s_concat(_t35, _t36); }), (long)(intptr_t)";");
 
-  k = i_add(k, 1L, 2649);
+  k = i_add(k, 1L, 2653);
   }
 
   out = s_concat(({ long _t39 = s_concat(s_concat(out, (long)(intptr_t)" } "), (long)(intptr_t)"R_"); long _t40 = ((R_RecDef*)(intptr_t)rec)->name; s_concat(_t39, _t40); }), (long)(intptr_t)";");
@@ -5738,11 +5746,11 @@ long u_emitRecord(long rec) {
 
   while ((k < m)) {
 
-  fn = l_atc(((R_RecDef*)(intptr_t)rec)->fields, k, 2655);
+  fn = l_atc(((R_RecDef*)(intptr_t)rec)->fields, k, 2659);
 
   out = s_concat(s_concat(s_concat(s_concat(s_concat(out, (long)(intptr_t)" _o->"), fn), (long)(intptr_t)" = "), fn), (long)(intptr_t)";");
 
-  k = i_add(k, 1L, 2657);
+  k = i_add(k, 1L, 2661);
   }
 
   return s_concat(out, (long)(intptr_t)" return (long)(intptr_t)_o; }");
@@ -5766,9 +5774,9 @@ long u_recParams(long rec) {
   out = s_concat(out, (long)(intptr_t)", ");
   }
 
-  out = ({ long _t27 = s_concat(out, (long)(intptr_t)"long "); long _t28 = l_atc(((R_RecDef*)(intptr_t)rec)->fields, k, 2670); s_concat(_t27, _t28); });
+  out = ({ long _t27 = s_concat(out, (long)(intptr_t)"long "); long _t28 = l_atc(((R_RecDef*)(intptr_t)rec)->fields, k, 2674); s_concat(_t27, _t28); });
 
-  k = i_add(k, 1L, 2671);
+  k = i_add(k, 1L, 2675);
   }
 
   return out;
@@ -5796,7 +5804,7 @@ long u_ctorParams(long arity) {
 
   out = ({ long _t23 = s_concat(out, (long)(intptr_t)"long "); long _t24 = u_slotName(k); s_concat(_t23, _t24); });
 
-  k = i_add(k, 1L, 2688);
+  k = i_add(k, 1L, 2692);
   }
 
   return out;
@@ -5835,7 +5843,7 @@ long u_ctorArgs(long arity) {
 
   out = s_concat(out, slot);
 
-  k = i_add(k, 1L, 2709);
+  k = i_add(k, 1L, 2713);
   }
 
   return out;
@@ -5903,12 +5911,12 @@ long u_emitFn(long f, long sigs) {
 
   while ((d < dn)) {
 
-  if ((!({ long _t74 = ((R_Fn*)(intptr_t)f)->params; long _t75 = l_atc(decls, d, 2750); u_hasName(_t74, _t75); }))) {
+  if ((!({ long _t74 = ((R_Fn*)(intptr_t)f)->params; long _t75 = l_atc(decls, d, 2754); u_hasName(_t74, _t75); }))) {
 
-  out = s_concat(({ long _t77 = s_concat(out, (long)(intptr_t)"\n  long "); long _t78 = l_atc(decls, d, 2751); s_concat(_t77, _t78); }), (long)(intptr_t)" = 0;");
+  out = s_concat(({ long _t77 = s_concat(out, (long)(intptr_t)"\n  long "); long _t78 = l_atc(decls, d, 2755); s_concat(_t77, _t78); }), (long)(intptr_t)" = 0;");
   }
 
-  d = i_add(d, 1L, 2753);
+  d = i_add(d, 1L, 2757);
   }
 
   k = 0L;
@@ -5917,11 +5925,11 @@ long u_emitFn(long f, long sigs) {
 
   while ((k < m)) {
 
-  last = ((i_add(k, 1L, 2758) == m) && (!u_isMain(((R_Fn*)(intptr_t)f)->name)));
+  last = ((i_add(k, 1L, 2762) == m) && (!u_isMain(((R_Fn*)(intptr_t)f)->name)));
 
-  out = ({ long _t85 = s_concat(out, (long)(intptr_t)"\n"); long _t86 = u_emitStmt(l_atc(((R_Fn*)(intptr_t)f)->body, k, 2759), last, ctx); s_concat(_t85, _t86); });
+  out = ({ long _t85 = s_concat(out, (long)(intptr_t)"\n"); long _t86 = u_emitStmt(l_atc(((R_Fn*)(intptr_t)f)->body, k, 2763), last, ctx); s_concat(_t85, _t86); });
 
-  k = i_add(k, 1L, 2760);
+  k = i_add(k, 1L, 2764);
   }
 
   return s_concat(out, (long)(intptr_t)"\n  return 0;\n}");
@@ -5941,9 +5949,9 @@ long u_fnCtx(long f, long sigs) {
 
   while ((pk < pn)) {
 
-  ({ long _t36 = l_atc(((R_Fn*)(intptr_t)f)->params, pk, 2771); long _t37 = l_atc(((R_Fn*)(intptr_t)f)->ptypes, pk, 2771); u_envPut(env, _t36, _t37); });
+  ({ long _t36 = l_atc(((R_Fn*)(intptr_t)f)->params, pk, 2775); long _t37 = l_atc(((R_Fn*)(intptr_t)f)->ptypes, pk, 2775); u_envPut(env, _t36, _t37); });
 
-  pk = i_add(pk, 1L, 2772);
+  pk = i_add(pk, 1L, 2776);
   }
 
   ctx = Ctx(env, sigs);
@@ -5956,7 +5964,7 @@ long u_fnCtx(long f, long sigs) {
 
   if ((l_len(((R_Fn*)(intptr_t)f)->params) > 0L)) {
 
-  u_envPut(env, l_atc(((R_Fn*)(intptr_t)f)->params, 0L, 2779), (long)(intptr_t)"Sys");
+  u_envPut(env, l_atc(((R_Fn*)(intptr_t)f)->params, 0L, 2783), (long)(intptr_t)"Sys");
   }
   } else {
 
@@ -5993,9 +6001,9 @@ long u_paramDecls(long f) {
   out = s_concat(out, (long)(intptr_t)", ");
   }
 
-  out = ({ long _t27 = s_concat(out, (long)(intptr_t)"long "); long _t28 = l_atc(((R_Fn*)(intptr_t)f)->params, k, 2800); s_concat(_t27, _t28); });
+  out = ({ long _t27 = s_concat(out, (long)(intptr_t)"long "); long _t28 = l_atc(((R_Fn*)(intptr_t)f)->params, k, 2804); s_concat(_t27, _t28); });
 
-  k = i_add(k, 1L, 2801);
+  k = i_add(k, 1L, 2805);
   }
 
   return out;
@@ -6059,9 +6067,9 @@ long u_envRestore(long env, long names, long olds) {
 
   while ((k < l_len(names))) {
 
-  ({ long _t19 = l_atc(names, k, 2841); long _t20 = l_atc(olds, k, 2841); u_envPut(env, _t19, _t20); });
+  ({ long _t19 = l_atc(names, k, 2845); long _t20 = l_atc(olds, k, 2845); u_envPut(env, _t19, _t20); });
 
-  k = i_add(k, 1L, 2842);
+  k = i_add(k, 1L, 2846);
   }
 
   return 0L;
@@ -6080,12 +6088,12 @@ long u_envGet(long env, long name) {
 
   while ((k < m)) {
 
-  if (s_eq(l_atc(((R_TyEnv*)(intptr_t)env)->names, k, 2852), name)) {
+  if (s_eq(l_atc(((R_TyEnv*)(intptr_t)env)->names, k, 2856), name)) {
 
-  r = l_atc(((R_TyEnv*)(intptr_t)env)->tys, k, 2853);
+  r = l_atc(((R_TyEnv*)(intptr_t)env)->tys, k, 2857);
   }
 
-  k = i_add(k, 1L, 2855);
+  k = i_add(k, 1L, 2859);
   }
 
   return r;
@@ -6103,13 +6111,13 @@ long u_seedEnv(long body, long ctx) {
 
   while ((k < m)) {
 
-  s = l_atc(body, k, 2867);
+  s = l_atc(body, k, 2871);
 
   if ((!s_eq(u_envOld(((R_Ctx*)(intptr_t)ctx)->env, (long)(intptr_t)"__anyren__"), (long)(intptr_t)"__gone__"))) {
 
   s = u_renTop(s, ctx);
 
-  l_setc(body, k, s, 2870);
+  l_setc(body, k, s, 2874);
   }
 
   nn = u_shadowName(s, ctx);
@@ -6118,12 +6126,12 @@ long u_seedEnv(long body, long ctx) {
 
   s = u_reLet(s, nn);
 
-  l_setc(body, k, s, 2875);
+  l_setc(body, k, s, 2879);
   }
 
   u_seedStmt(s, ctx);
 
-  k = i_add(k, 1L, 2878);
+  k = i_add(k, 1L, 2882);
   }
 
   return 0L;
@@ -6174,7 +6182,7 @@ long u_shadowLet(long name, long ty, long ctx) {
 
   while ((u_hasName(((R_TyEnv*)(intptr_t)((R_Ctx*)(intptr_t)ctx)->env)->names, fresh) || ({ long _t45 = ((R_TyEnv*)(intptr_t)((R_Ctx*)(intptr_t)ctx)->env)->names; long _t46 = s_concat((long)(intptr_t)"__src__", fresh); u_hasName(_t45, _t46); }))) {
 
-  n = i_add(n, 1L, 2915);
+  n = i_add(n, 1L, 2919);
 
   fresh = ({ long _t49 = s_concat(src, (long)(intptr_t)"__"); long _t50 = i_tostr(n); s_concat(_t49, _t50); });
   }
@@ -6264,9 +6272,9 @@ long u_renUnmask(long names, long olds, long ctx) {
 
   while ((k < l_len(names))) {
 
-  ({ long _t19 = s_concat((long)(intptr_t)"__ren__", l_atc(names, k, 2968)); long _t20 = l_atc(olds, k, 2968); u_envPut(((R_Ctx*)(intptr_t)ctx)->env, _t19, _t20); });
+  ({ long _t19 = s_concat((long)(intptr_t)"__ren__", l_atc(names, k, 2972)); long _t20 = l_atc(olds, k, 2972); u_envPut(((R_Ctx*)(intptr_t)ctx)->env, _t19, _t20); });
 
-  k = i_add(k, 1L, 2969);
+  k = i_add(k, 1L, 2973);
   }
 
   return 0L;
@@ -6413,7 +6421,7 @@ long u_seedBlock(long body, long ctx) {
 
   while ((j < n1)) {
 
-  key = l_atc(((R_TyEnv*)(intptr_t)((R_Ctx*)(intptr_t)ctx)->env)->names, j, 3058);
+  key = l_atc(((R_TyEnv*)(intptr_t)((R_Ctx*)(intptr_t)ctx)->env)->names, j, 3062);
 
   if (s_starts(key, (long)(intptr_t)"__ren__")) {
 
@@ -6423,18 +6431,18 @@ long u_seedBlock(long body, long ctx) {
 
   while ((i < n0)) {
 
-  if (s_eq(l_atc(((R_TyEnv*)(intptr_t)((R_Ctx*)(intptr_t)ctx)->env)->names, i, 3063), key)) {
+  if (s_eq(l_atc(((R_TyEnv*)(intptr_t)((R_Ctx*)(intptr_t)ctx)->env)->names, i, 3067), key)) {
 
-  was = l_atc(((R_TyEnv*)(intptr_t)((R_Ctx*)(intptr_t)ctx)->env)->tys, i, 3064);
+  was = l_atc(((R_TyEnv*)(intptr_t)((R_Ctx*)(intptr_t)ctx)->env)->tys, i, 3068);
   }
 
-  i = i_add(i, 1L, 3066);
+  i = i_add(i, 1L, 3070);
   }
 
   u_envPut(((R_Ctx*)(intptr_t)ctx)->env, key, was);
   }
 
-  j = i_add(j, 1L, 3070);
+  j = i_add(j, 1L, 3074);
   }
   }
 
@@ -6594,12 +6602,12 @@ long u_callRet(long name, long ctx) {
 
   while ((k < m)) {
 
-  if (s_eq(l_atc(((R_Sigs*)(intptr_t)((R_Ctx*)(intptr_t)ctx)->sigs)->fnNames, k, 3181), name)) {
+  if (s_eq(l_atc(((R_Sigs*)(intptr_t)((R_Ctx*)(intptr_t)ctx)->sigs)->fnNames, k, 3185), name)) {
 
-  r = l_atc(((R_Sigs*)(intptr_t)((R_Ctx*)(intptr_t)ctx)->sigs)->fnRets, k, 3182);
+  r = l_atc(((R_Sigs*)(intptr_t)((R_Ctx*)(intptr_t)ctx)->sigs)->fnRets, k, 3186);
   }
 
-  k = i_add(k, 1L, 3184);
+  k = i_add(k, 1L, 3188);
   }
 
   return r;
@@ -6622,14 +6630,14 @@ long u_variantOf(long name, long ctx) {
 
   while ((k < m)) {
 
-  t = l_atc(types, k, 3196);
+  t = l_atc(types, k, 3200);
 
   if (u_hasCase(t, name)) {
 
   r = ((R_TyDef*)(intptr_t)t)->name;
   }
 
-  k = i_add(k, 1L, 3200);
+  k = i_add(k, 1L, 3204);
   }
 
   return r;
@@ -6648,12 +6656,12 @@ long u_hasCase(long t, long name) {
 
   while ((k < m)) {
 
-  if (s_eq(((R_Case*)(intptr_t)l_atc(((R_TyDef*)(intptr_t)t)->cases, k, 3210))->cname, name)) {
+  if (s_eq(((R_Case*)(intptr_t)l_atc(((R_TyDef*)(intptr_t)t)->cases, k, 3214))->cname, name)) {
 
   found = true;
   }
 
-  k = i_add(k, 1L, 3213);
+  k = i_add(k, 1L, 3217);
   }
 
   return found;
@@ -6684,9 +6692,9 @@ long u_collectBody(long body, long names) {
 
   while ((k < m)) {
 
-  u_collectStmt(l_atc(body, k, 3234), names);
+  u_collectStmt(l_atc(body, k, 3238), names);
 
-  k = i_add(k, 1L, 3235);
+  k = i_add(k, 1L, 3239);
   }
 
   return 0L;
@@ -6756,12 +6764,12 @@ long u_hasName(long names, long name) {
 
   while ((k < m)) {
 
-  if (s_eq(l_atc(names, k, 3288), name)) {
+  if (s_eq(l_atc(names, k, 3292), name)) {
 
   found = true;
   }
 
-  k = i_add(k, 1L, 3291);
+  k = i_add(k, 1L, 3295);
   }
 
   return found;
@@ -6831,9 +6839,9 @@ long u_emitBlock(long body, long asReturn, long ctx) {
 
   while ((k < m)) {
 
-  out = ({ long _t25 = s_concat(out, (long)(intptr_t)"\n"); long _t26 = u_emitStmt(l_atc(body, k, 3342), (asReturn && (i_add(k, 1L, 3342) == m)), ctx); s_concat(_t25, _t26); });
+  out = ({ long _t25 = s_concat(out, (long)(intptr_t)"\n"); long _t26 = u_emitStmt(l_atc(body, k, 3346), (asReturn && (i_add(k, 1L, 3346) == m)), ctx); s_concat(_t25, _t26); });
 
-  k = i_add(k, 1L, 3343);
+  k = i_add(k, 1L, 3347);
   }
 
   return out;
@@ -6900,7 +6908,7 @@ long u_emitCallStmt(long name, long args, long e, long ctx) {
 
   if ((s_eq(name, (long)(intptr_t)"print") && (l_len(args) == 1L))) {
 
-  r = s_concat(s_concat((long)(intptr_t)"  ", u_emitPrint(l_atc(args, 0L, 3400), ctx)), (long)(intptr_t)";");
+  r = s_concat(s_concat((long)(intptr_t)"  ", u_emitPrint(l_atc(args, 0L, 3404), ctx)), (long)(intptr_t)";");
   }
 
   return r;
@@ -6911,9 +6919,9 @@ long u_emitMethodStmt(long name, long args, long e, long ctx) {
 
   r = s_concat(s_concat((long)(intptr_t)"  ", u_emitExpr(e, ctx)), (long)(intptr_t)";");
 
-  if (((s_eq(name, (long)(intptr_t)"print") && (l_len(args) == 1L)) && u_calm(l_atc(args, 0L, 3409)))) {
+  if (((s_eq(name, (long)(intptr_t)"print") && (l_len(args) == 1L)) && u_calm(l_atc(args, 0L, 3413)))) {
 
-  r = s_concat(s_concat((long)(intptr_t)"  ", u_emitPrint(l_atc(args, 0L, 3410), ctx)), (long)(intptr_t)";");
+  r = s_concat(s_concat((long)(intptr_t)"  ", u_emitPrint(l_atc(args, 0L, 3414), ctx)), (long)(intptr_t)";");
   }
 
   return r;
@@ -6999,9 +7007,9 @@ long u_emitEach(long recv, long param, long body, long ctx) {
 
   if ((l_len(span) == 2L)) {
 
-  out = s_concat(({ long _t82 = s_concat(out, (long)(intptr_t)"\n  long _hi = "); long _t83 = u_emitExpr(l_atc(span, 1L, 3458), ctx); s_concat(_t82, _t83); }), (long)(intptr_t)";");
+  out = s_concat(({ long _t82 = s_concat(out, (long)(intptr_t)"\n  long _hi = "); long _t83 = u_emitExpr(l_atc(span, 1L, 3462), ctx); s_concat(_t82, _t83); }), (long)(intptr_t)";");
 
-  out = s_concat(({ long _t85 = s_concat(out, (long)(intptr_t)"\n  for (long _i = "); long _t86 = u_emitExpr(l_atc(span, 0L, 3459), ctx); s_concat(_t85, _t86); }), (long)(intptr_t)"; _i < _hi; _i++) {");
+  out = s_concat(({ long _t85 = s_concat(out, (long)(intptr_t)"\n  for (long _i = "); long _t86 = u_emitExpr(l_atc(span, 0L, 3463), ctx); s_concat(_t85, _t86); }), (long)(intptr_t)"; _i < _hi; _i++) {");
 
   out = s_concat(s_concat(s_concat(out, (long)(intptr_t)"\n  long "), param), (long)(intptr_t)" = _i;");
 
@@ -7086,20 +7094,20 @@ long u_emitParallel(long recvC, long t, long args, long ctx, long ln) {
   long ret = 0;
   long kind = 0;
 
-  fname = u_parName(l_atc(args, 0L, 3930));
+  fname = u_parName(l_atc(args, 0L, 3934));
 
   k = 0L;
 
-  at = i_neg(1L, 3932);
+  at = i_neg(1L, 3936);
 
   while ((k < l_len(((R_Sigs*)(intptr_t)((R_Ctx*)(intptr_t)ctx)->sigs)->fns))) {
 
-  if (s_eq(((R_Fn*)(intptr_t)l_atc(((R_Sigs*)(intptr_t)((R_Ctx*)(intptr_t)ctx)->sigs)->fns, k, 3934))->name, fname)) {
+  if (s_eq(((R_Fn*)(intptr_t)l_atc(((R_Sigs*)(intptr_t)((R_Ctx*)(intptr_t)ctx)->sigs)->fns, k, 3938))->name, fname)) {
 
   at = k;
   }
 
-  k = i_add(k, 1L, 3937);
+  k = i_add(k, 1L, 3941);
   }
 
   if ((at < 0L)) {
@@ -7107,7 +7115,7 @@ long u_emitParallel(long recvC, long t, long args, long ctx, long ln) {
   u_failAt((long)(intptr_t)"parallel takes the name of one of your functions, as in: xs.parallel(double)", ctx);
   }
 
-  f = l_atc(((R_Sigs*)(intptr_t)((R_Ctx*)(intptr_t)ctx)->sigs)->fns, at, 3942);
+  f = l_atc(((R_Sigs*)(intptr_t)((R_Ctx*)(intptr_t)ctx)->sigs)->fns, at, 3946);
 
   if ((!u_isListType(t))) {
 
@@ -7119,9 +7127,9 @@ long u_emitParallel(long recvC, long t, long args, long ctx, long ln) {
   u_failAt(s_concat(fname, (long)(intptr_t)" must take one value to run in parallel"), ctx);
   }
 
-  if (((!s_eq(l_atc(((R_Fn*)(intptr_t)f)->ptypes, 0L, 3949), (long)(intptr_t)"")) && (!({ long _t63 = l_atc(((R_Fn*)(intptr_t)f)->ptypes, 0L, 3949); long _t64 = u_elemOf(t); s_eq(_t63, _t64); })))) {
+  if (((!s_eq(l_atc(((R_Fn*)(intptr_t)f)->ptypes, 0L, 3953), (long)(intptr_t)"")) && (!({ long _t63 = l_atc(((R_Fn*)(intptr_t)f)->ptypes, 0L, 3953); long _t64 = u_elemOf(t); s_eq(_t63, _t64); })))) {
 
-  u_failAt(({ long _t68 = s_concat(({ long _t66 = s_concat(fname, (long)(intptr_t)" takes "); long _t67 = u_capShow(l_atc(((R_Fn*)(intptr_t)f)->ptypes, 0L, 3950)); s_concat(_t66, _t67); }), (long)(intptr_t)", but the list holds "); long _t69 = u_capShow(u_elemOf(t)); s_concat(_t68, _t69); }), ctx);
+  u_failAt(({ long _t68 = s_concat(({ long _t66 = s_concat(fname, (long)(intptr_t)" takes "); long _t67 = u_capShow(l_atc(((R_Fn*)(intptr_t)f)->ptypes, 0L, 3954)); s_concat(_t66, _t67); }), (long)(intptr_t)", but the list holds "); long _t69 = u_capShow(u_elemOf(t)); s_concat(_t68, _t69); }), ctx);
   }
 
   if (u_hasName(((R_Fn*)(intptr_t)f)->effs, (long)(intptr_t)"IO")) {
@@ -7158,7 +7166,7 @@ long u_parRet(long recv, long name, long args, long ctx) {
 
   if ((s_eq(name, (long)(intptr_t)"parallel") && (l_len(args) == 1L))) {
 
-  r = s_concat(s_concat((long)(intptr_t)"List[", u_callRet(u_parName(l_atc(args, 0L, 3973)), ctx)), (long)(intptr_t)"]");
+  r = s_concat(s_concat((long)(intptr_t)"List[", u_callRet(u_parName(l_atc(args, 0L, 3977)), ctx)), (long)(intptr_t)"]");
   } else {
 
   r = u_methodRet(recv, name, ctx);
@@ -7200,7 +7208,7 @@ long u_usesWord(long toks, long word) {
   r = true;
   }
 
-  k = i_add(k, 1L, 4005);
+  k = i_add(k, 1L, 4009);
   }
 
   return r;
@@ -7242,7 +7250,7 @@ long u_isListType(long t) {
 
   if ((s_len(t) > 3L)) {
 
-  if (s_eq(s_slicec(t, 0L, 4L, 4154), (long)(intptr_t)"List")) {
+  if (s_eq(s_slicec(t, 0L, 4L, 4158), (long)(intptr_t)"List")) {
 
   r = true;
   }
@@ -7271,7 +7279,7 @@ long u_elemOf(long t) {
 
   if (u_isListType(t)) {
 
-  r = s_slicec(t, 5L, i_sub(s_len(t), 1L, 4173), 4173);
+  r = s_slicec(t, 5L, i_sub(s_len(t), 1L, 4177), 4177);
   }
 
   return r;
@@ -7289,7 +7297,7 @@ long u_isMapType(long t) {
 
   if ((s_len(t) > 4L)) {
 
-  if (s_eq(s_slicec(t, 0L, 4L, 4186), (long)(intptr_t)"Map[")) {
+  if (s_eq(s_slicec(t, 0L, 4L, 4190), (long)(intptr_t)"Map[")) {
 
   r = true;
   }
@@ -7305,7 +7313,7 @@ long u_mapValueOf(long t) {
 
   if (u_isMapType(t)) {
 
-  r = s_slicec(t, 4L, i_sub(s_len(t), 1L, 4196), 4196);
+  r = s_slicec(t, 4L, i_sub(s_len(t), 1L, 4200), 4200);
   }
 
   return r;
@@ -7366,9 +7374,9 @@ long u_emitSwitch(long scrut, long arms, long ctx) {
 
   while ((k < m)) {
 
-  out = ({ long _t47 = s_concat(out, (long)(intptr_t)"\n"); long _t48 = u_emitArm(l_atc(arms, k, 4234), scrutC, boxed, styp, (long)(intptr_t)"return ", (long)(intptr_t)";", ctx); s_concat(_t47, _t48); });
+  out = ({ long _t47 = s_concat(out, (long)(intptr_t)"\n"); long _t48 = u_emitArm(l_atc(arms, k, 4238), scrutC, boxed, styp, (long)(intptr_t)"return ", (long)(intptr_t)";", ctx); s_concat(_t47, _t48); });
 
-  k = i_add(k, 1L, 4235);
+  k = i_add(k, 1L, 4239);
   }
 
   out = s_concat(out, (long)(intptr_t)"\n  }");
@@ -7408,9 +7416,9 @@ long u_emitMatchExpr(long scrut, long arms, long ctx) {
 
   while ((k < m)) {
 
-  out = s_concat(out, u_emitArm(l_atc(arms, k, 4258), scrutC, boxed, styp, (long)(intptr_t)"_m = ", (long)(intptr_t)"; break;", ctx));
+  out = s_concat(out, u_emitArm(l_atc(arms, k, 4262), scrutC, boxed, styp, (long)(intptr_t)"_m = ", (long)(intptr_t)"; break;", ctx));
 
-  k = i_add(k, 1L, 4259);
+  k = i_add(k, 1L, 4263);
   }
 
   return s_concat(out, (long)(intptr_t)" } _m; })");
@@ -7434,11 +7442,11 @@ long u_emitArm(long a, long scrutC, long boxed, long styp, long pre, long post, 
 
   while ((bi < l_len(((R_Arm*)(intptr_t)a)->binds))) {
 
-  ({ long _t40 = l_atc(((R_Arm*)(intptr_t)a)->binds, bi, 4273); long _t41 = u_payloadType(styp, ((R_Arm*)(intptr_t)a)->tag, bi, ctx); u_envPut(((R_Ctx*)(intptr_t)ctx)->env, _t40, _t41); });
+  ({ long _t40 = l_atc(((R_Arm*)(intptr_t)a)->binds, bi, 4277); long _t41 = u_payloadType(styp, ((R_Arm*)(intptr_t)a)->tag, bi, ctx); u_envPut(((R_Ctx*)(intptr_t)ctx)->env, _t40, _t41); });
 
-  decls = s_concat(({ long _t45 = s_concat(({ long _t43 = s_concat(decls, (long)(intptr_t)" long "); long _t44 = l_atc(((R_Arm*)(intptr_t)a)->binds, bi, 4274); s_concat(_t43, _t44); }), (long)(intptr_t)" = "); long _t46 = u_boxField(scrutC, u_slotName(bi)); s_concat(_t45, _t46); }), (long)(intptr_t)";");
+  decls = s_concat(({ long _t45 = s_concat(({ long _t43 = s_concat(decls, (long)(intptr_t)" long "); long _t44 = l_atc(((R_Arm*)(intptr_t)a)->binds, bi, 4278); s_concat(_t43, _t44); }), (long)(intptr_t)" = "); long _t46 = u_boxField(scrutC, u_slotName(bi)); s_concat(_t45, _t46); }), (long)(intptr_t)";");
 
-  bi = i_add(bi, 1L, 4275);
+  bi = i_add(bi, 1L, 4279);
   }
 
   r = s_concat(s_concat(({ long _t49 = s_concat(s_concat(s_concat(s_concat(s_concat((long)(intptr_t)"  case T_", ((R_Arm*)(intptr_t)a)->tag), (long)(intptr_t)": {"), decls), (long)(intptr_t)" "), pre); long _t50 = u_emitExpr(((R_Arm*)(intptr_t)a)->body, ctx); s_concat(_t49, _t50); }), post), (long)(intptr_t)" }");
@@ -7469,14 +7477,14 @@ long u_payloadType(long tyName, long caseTag, long idx, long ctx) {
 
   while ((k < m)) {
 
-  t = l_atc(types, k, 4292);
+  t = l_atc(types, k, 4296);
 
   if (s_eq(((R_TyDef*)(intptr_t)t)->name, tyName)) {
 
   r = u_casePayloadType(t, caseTag, idx);
   }
 
-  k = i_add(k, 1L, 4296);
+  k = i_add(k, 1L, 4300);
   }
 
   return r;
@@ -7496,17 +7504,17 @@ long u_casePayloadType(long t, long caseTag, long idx) {
 
   while ((k < m)) {
 
-  c = l_atc(((R_TyDef*)(intptr_t)t)->cases, k, 4306);
+  c = l_atc(((R_TyDef*)(intptr_t)t)->cases, k, 4310);
 
   if (s_eq(((R_Case*)(intptr_t)c)->cname, caseTag)) {
 
   if ((idx < l_len(((R_Case*)(intptr_t)c)->ptypes))) {
 
-  r = l_atc(((R_Case*)(intptr_t)c)->ptypes, idx, 4309);
+  r = l_atc(((R_Case*)(intptr_t)c)->ptypes, idx, 4313);
   }
   }
 
-  k = i_add(k, 1L, 4312);
+  k = i_add(k, 1L, 4316);
   }
 
   return r;
@@ -7531,7 +7539,7 @@ long u_checkExhaustive(long styp, long arms, long ctx) {
 
   while ((k < m)) {
 
-  t = l_atc(types, k, 4328);
+  t = l_atc(types, k, 4332);
 
   if (s_eq(((R_TyDef*)(intptr_t)t)->name, styp)) {
 
@@ -7540,7 +7548,7 @@ long u_checkExhaustive(long styp, long arms, long ctx) {
   u_checkArities(t, arms, ctx);
   }
 
-  k = i_add(k, 1L, 4333);
+  k = i_add(k, 1L, 4337);
   }
 
   return 0L;
@@ -7558,7 +7566,7 @@ long u_checkArities(long t, long arms, long ctx) {
 
   while ((k < m)) {
 
-  a = l_atc(arms, k, 4343);
+  a = l_atc(arms, k, 4347);
 
   ar = u_caseArityIn(t, ((R_Arm*)(intptr_t)a)->tag);
 
@@ -7575,7 +7583,7 @@ long u_checkArities(long t, long arms, long ctx) {
   }
   }
 
-  k = i_add(k, 1L, 4353);
+  k = i_add(k, 1L, 4357);
   }
 
   return 0L;
@@ -7595,7 +7603,7 @@ long u_emitLine(long n, long ctx) {
 }
 long u_failAt(long msg, long ctx) {
 
-  return fail(({ long _t14 = ({ long _t12 = ((R_Sigs*)(intptr_t)((R_Ctx*)(intptr_t)ctx)->sigs)->files; long _t13 = s_tointc(u_envGet(((R_Ctx*)(intptr_t)ctx)->env, (long)(intptr_t)"__line__"), 4370); u_spot(_t12, _t13); }); long _t15 = s_replace(msg, (long)(intptr_t)"__", (long)(intptr_t)"."); s_concat(_t14, _t15); }));
+  return fail(({ long _t14 = ({ long _t12 = ((R_Sigs*)(intptr_t)((R_Ctx*)(intptr_t)ctx)->sigs)->files; long _t13 = s_tointc(u_envGet(((R_Ctx*)(intptr_t)ctx)->env, (long)(intptr_t)"__line__"), 4374); u_spot(_t12, _t13); }); long _t15 = s_replace(msg, (long)(intptr_t)"__", (long)(intptr_t)"."); s_concat(_t14, _t15); }));
   return 0;
 }
 long u_plainType(long t) {
@@ -7615,7 +7623,7 @@ long u_holdOf(long s, long ctx) {
 
   if (({ long _t14 = ((R_TyEnv*)(intptr_t)((R_Ctx*)(intptr_t)ctx)->env)->names; long _t15 = s_concat((long)(intptr_t)"__i__", s); u_hasName(_t14, _t15); })) {
 
-  r = s_tointc(u_envGet(((R_Ctx*)(intptr_t)ctx)->env, s_concat((long)(intptr_t)"__i__", s)), 4398);
+  r = s_tointc(u_envGet(((R_Ctx*)(intptr_t)ctx)->env, s_concat((long)(intptr_t)"__i__", s)), 4402);
   }
 
   return r;
@@ -7644,7 +7652,7 @@ long u_oneLess(long d) {
 
   if ((d > 1L)) {
 
-  r = i_sub(d, 1L, 4416);
+  r = i_sub(d, 1L, 4420);
   }
 
   return r;
@@ -7662,7 +7670,7 @@ long u_makerDepth(long name, long args, long ctx) {
 
   if (u_isMaker(name, ctx)) {
 
-  r = i_add(1L, u_minLevel(args, ctx), 4430);
+  r = i_add(1L, u_minLevel(args, ctx), 4434);
   }
 
   return r;
@@ -7710,7 +7718,7 @@ long u_holdDepth(long e, long ctx) {
   case T_Var: { long s = ((Obj*)(intptr_t)e)->v0; return u_holdOf(s, ctx); }
   case T_Field: { long recv = ((Obj*)(intptr_t)e)->v0; long fld = ((Obj*)(intptr_t)e)->v1; return u_oneLess(u_holdDepth(recv, ctx)); }
   case T_Method: { long recv = ((Obj*)(intptr_t)e)->v0; long name = ((Obj*)(intptr_t)e)->v1; long args = ((Obj*)(intptr_t)e)->v2; return u_holdMethod(recv, name, ctx); }
-  case T_ListLit: { long es = ((Obj*)(intptr_t)e)->v0; return i_add(1L, u_minLevel(es, ctx), 4461); }
+  case T_ListLit: { long es = ((Obj*)(intptr_t)e)->v0; return i_add(1L, u_minLevel(es, ctx), 4465); }
   case T_Call: { long name = ((Obj*)(intptr_t)e)->v0; long args = ((Obj*)(intptr_t)e)->v1; return u_makerDepth(name, args, ctx); }
   case T_Match: { long scrut = ((Obj*)(intptr_t)e)->v0; long arms = ((Obj*)(intptr_t)e)->v1; return 0L; }
   case T_Bin: { long op = ((Obj*)(intptr_t)e)->v0; long a = ((Obj*)(intptr_t)e)->v1; long b = ((Obj*)(intptr_t)e)->v2; return 0L; }
@@ -7727,7 +7735,7 @@ long u_minLevel(long es, long ctx) {
   long l = 0;
   long d = 0;
 
-  r = i_sub(0L, 1L, 4479);
+  r = i_sub(0L, 1L, 4483);
 
   {
   long _lst = es;
@@ -7735,7 +7743,7 @@ long u_minLevel(long es, long ctx) {
   for (long _i = 0; _i < _n; _i = _i + 1) {
   long x = l_at(_lst, _i);
 
-  l = i_sub(0L, 1L, 4481);
+  l = i_sub(0L, 1L, 4485);
 
   if (u_handed(x, ctx)) {
 
@@ -7763,8 +7771,8 @@ long u_minLevel(long es, long ctx) {
 long u_pathLen(long e) {
 
   switch (((Obj*)(intptr_t)e)->tag) {
-  case T_Field: { long recv = ((Obj*)(intptr_t)e)->v0; long fld = ((Obj*)(intptr_t)e)->v1; return i_add(1L, u_pathLen(recv), 4499); }
-  case T_Method: { long recv = ((Obj*)(intptr_t)e)->v0; long name = ((Obj*)(intptr_t)e)->v1; long args = ((Obj*)(intptr_t)e)->v2; return i_add(1L, u_pathLen(recv), 4499); }
+  case T_Field: { long recv = ((Obj*)(intptr_t)e)->v0; long fld = ((Obj*)(intptr_t)e)->v1; return i_add(1L, u_pathLen(recv), 4503); }
+  case T_Method: { long recv = ((Obj*)(intptr_t)e)->v0; long name = ((Obj*)(intptr_t)e)->v1; long args = ((Obj*)(intptr_t)e)->v2; return i_add(1L, u_pathLen(recv), 4503); }
   case T_Var: { long s = ((Obj*)(intptr_t)e)->v0; return 0L; }
   case T_ListLit: { long es = ((Obj*)(intptr_t)e)->v0; return 0L; }
   case T_Call: { long name = ((Obj*)(intptr_t)e)->v0; long args = ((Obj*)(intptr_t)e)->v1; return 0L; }
@@ -7859,12 +7867,12 @@ long u_callHanded(long name, long args, long ctx) {
 
   while ((j < l_len(args))) {
 
-  if ((({ long _t31 = ((R_Sigs*)(intptr_t)((R_Ctx*)(intptr_t)ctx)->sigs)->retP; long _t34 = ({ long _t32 = s_concat(name, (long)(intptr_t)":"); long _t33 = i_tostr(j); s_concat(_t32, _t33); }); u_hasName(_t31, _t34); }) && u_handed(l_atc(args, j, 4574), ctx))) {
+  if ((({ long _t31 = ((R_Sigs*)(intptr_t)((R_Ctx*)(intptr_t)ctx)->sigs)->retP; long _t34 = ({ long _t32 = s_concat(name, (long)(intptr_t)":"); long _t33 = i_tostr(j); s_concat(_t32, _t33); }); u_hasName(_t31, _t34); }) && u_handed(l_atc(args, j, 4578), ctx))) {
 
   r = true;
   }
 
-  j = i_add(j, 1L, 4577);
+  j = i_add(j, 1L, 4581);
   }
 
   return r;
@@ -7877,12 +7885,12 @@ long u_markFn(long f, long ctx) {
 
   while ((k < l_len(((R_Fn*)(intptr_t)f)->params))) {
 
-  if ((!u_plainType(l_atc(((R_Fn*)(intptr_t)f)->ptypes, k, 4585)))) {
+  if ((!u_plainType(l_atc(((R_Fn*)(intptr_t)f)->ptypes, k, 4589)))) {
 
-  u_setHanded(l_atc(((R_Fn*)(intptr_t)f)->params, k, 4586), ctx);
+  u_setHanded(l_atc(((R_Fn*)(intptr_t)f)->params, k, 4590), ctx);
   }
 
-  k = i_add(k, 1L, 4588);
+  k = i_add(k, 1L, 4592);
   }
 
   return u_markAgain(f, ctx);
@@ -7930,11 +7938,11 @@ long u_paramFacts(long f, long sigs) {
 
   needM = (!u_hasName(((R_Sigs*)(intptr_t)sigs)->mutP, key));
 
-  if (((!u_plainType(l_atc(((R_Fn*)(intptr_t)f)->ptypes, k, 4620))) && (needR || needM))) {
+  if (((!u_plainType(l_atc(((R_Fn*)(intptr_t)f)->ptypes, k, 4624))) && (needR || needM))) {
 
   ctx = u_fnCtx(f, sigs);
 
-  u_setHanded(l_atc(((R_Fn*)(intptr_t)f)->params, k, 4622), ctx);
+  u_setHanded(l_atc(((R_Fn*)(intptr_t)f)->params, k, 4626), ctx);
 
   u_markAgain(f, ctx);
 
@@ -7959,11 +7967,11 @@ long u_paramFacts(long f, long sigs) {
   }
   }
 
-  if (((!u_plainType(l_atc(((R_Fn*)(intptr_t)f)->ptypes, k, 4637))) && (!({ long _t75 = ((R_Sigs*)(intptr_t)sigs)->mutP; long _t76 = s_concat((long)(intptr_t)"deep:", key); u_hasName(_t75, _t76); })))) {
+  if (((!u_plainType(l_atc(((R_Fn*)(intptr_t)f)->ptypes, k, 4641))) && (!({ long _t75 = ((R_Sigs*)(intptr_t)sigs)->mutP; long _t76 = s_concat((long)(intptr_t)"deep:", key); u_hasName(_t75, _t76); })))) {
 
   ctx2 = u_fnCtx(f, sigs);
 
-  u_setHolding(l_atc(((R_Fn*)(intptr_t)f)->params, k, 4639), 1L, ctx2);
+  u_setHolding(l_atc(((R_Fn*)(intptr_t)f)->params, k, 4643), 1L, ctx2);
 
   u_markAgain(f, ctx2);
 
@@ -7981,7 +7989,7 @@ long u_paramFacts(long f, long sigs) {
   }
   }
 
-  k = i_add(k, 1L, 4649);
+  k = i_add(k, 1L, 4653);
   }
 
   return found;
@@ -7994,17 +8002,17 @@ long u_typeBase(long t) {
 
   if ((s_len(t) > 5L)) {
 
-  if (s_eq(s_slicec(t, 0L, 5L, 4658), (long)(intptr_t)"List[")) {
+  if (s_eq(s_slicec(t, 0L, 5L, 4662), (long)(intptr_t)"List[")) {
 
-  r = u_typeBase(s_slicec(t, 5L, i_sub(s_len(t), 1L, 4659), 4659));
+  r = u_typeBase(s_slicec(t, 5L, i_sub(s_len(t), 1L, 4663), 4663));
   }
   }
 
   if ((s_len(t) > 4L)) {
 
-  if (s_eq(s_slicec(t, 0L, 4L, 4663), (long)(intptr_t)"Map[")) {
+  if (s_eq(s_slicec(t, 0L, 4L, 4667), (long)(intptr_t)"Map[")) {
 
-  r = u_typeBase(s_slicec(t, 4L, i_sub(s_len(t), 1L, 4664), 4664));
+  r = u_typeBase(s_slicec(t, 4L, i_sub(s_len(t), 1L, 4668), 4668));
   }
   }
 
@@ -8043,7 +8051,7 @@ long u_asWritten(long n) {
 
   if ((s_len(b) > 2L)) {
 
-  cut = s_slicec(b, 0L, i_sub(s_len(b), 2L, 4685), 4685);
+  cut = s_slicec(b, 0L, i_sub(s_len(b), 2L, 4689), 4689);
 
   if (s_eq(u_safeName(cut, u_cTaken()), b)) {
 
@@ -8166,8 +8174,8 @@ long u_jumpStmt(long fl, long s, long inLoop, long line) {
   switch (((Obj*)(intptr_t)s)->tag) {
   case T_Let: { long name = ((Obj*)(intptr_t)s)->v0; long ty = ((Obj*)(intptr_t)s)->v1; long e = ((Obj*)(intptr_t)s)->v2; return line; }
   case T_Bare: { long e = ((Obj*)(intptr_t)s)->v0; return u_jumpExpr(fl, e, inLoop, line); }
-  case T_If: { long c = ((Obj*)(intptr_t)s)->v0; long t = ((Obj*)(intptr_t)s)->v1; long el = ((Obj*)(intptr_t)s)->v2; return ({ long _t149 = i_add(line, u_jumpBody(fl, t, inLoop), 4738); long _t150 = u_jumpBody(fl, el, inLoop); i_add(_t149, _t150, 4738); }); }
-  case T_While: { long c = ((Obj*)(intptr_t)s)->v0; long b = ((Obj*)(intptr_t)s)->v1; return i_add(line, u_jumpBody(fl, b, true), 4738); }
+  case T_If: { long c = ((Obj*)(intptr_t)s)->v0; long t = ((Obj*)(intptr_t)s)->v1; long el = ((Obj*)(intptr_t)s)->v2; return ({ long _t149 = i_add(line, u_jumpBody(fl, t, inLoop), 4742); long _t150 = u_jumpBody(fl, el, inLoop); i_add(_t149, _t150, 4742); }); }
+  case T_While: { long c = ((Obj*)(intptr_t)s)->v0; long b = ((Obj*)(intptr_t)s)->v1; return i_add(line, u_jumpBody(fl, b, true), 4742); }
   case T_Ret: { long e = ((Obj*)(intptr_t)s)->v0; return line; }
   case T_Line: { long n = ((Obj*)(intptr_t)s)->v0; return n; }
   case T_Jump: { long w = ((Obj*)(intptr_t)s)->v0; return u_jumpAt(fl, w, inLoop, line); }
@@ -8198,7 +8206,7 @@ long u_jumpExpr(long fl, long e, long inLoop, long line) {
   case T_Match: { long scrut = ((Obj*)(intptr_t)e)->v0; long arms = ((Obj*)(intptr_t)e)->v1; return line; }
   case T_Field: { long recv = ((Obj*)(intptr_t)e)->v0; long fld = ((Obj*)(intptr_t)e)->v1; return line; }
   case T_Method: { long recv = ((Obj*)(intptr_t)e)->v0; long name = ((Obj*)(intptr_t)e)->v1; long args = ((Obj*)(intptr_t)e)->v2; return line; }
-  case T_Each: { long recv = ((Obj*)(intptr_t)e)->v0; long param = ((Obj*)(intptr_t)e)->v1; long body = ((Obj*)(intptr_t)e)->v2; return i_add(line, u_jumpBody(fl, body, true), 4757); }
+  case T_Each: { long recv = ((Obj*)(intptr_t)e)->v0; long param = ((Obj*)(intptr_t)e)->v1; long body = ((Obj*)(intptr_t)e)->v2; return i_add(line, u_jumpBody(fl, body, true), 4761); }
   }
   return 0;
   return 0;
@@ -8389,9 +8397,9 @@ long u_bindArm(long styp, long a, long ctx) {
 
   while ((bi < l_len(((R_Arm*)(intptr_t)a)->binds))) {
 
-  ({ long _t21 = l_atc(((R_Arm*)(intptr_t)a)->binds, bi, 4878); long _t22 = u_payloadType(styp, ((R_Arm*)(intptr_t)a)->tag, bi, ctx); u_envPut(((R_Ctx*)(intptr_t)ctx)->env, _t21, _t22); });
+  ({ long _t21 = l_atc(((R_Arm*)(intptr_t)a)->binds, bi, 4882); long _t22 = u_payloadType(styp, ((R_Arm*)(intptr_t)a)->tag, bi, ctx); u_envPut(((R_Ctx*)(intptr_t)ctx)->env, _t21, _t22); });
 
-  bi = i_add(bi, 1L, 4879);
+  bi = i_add(bi, 1L, 4883);
   }
 
   return olds;
@@ -8435,8 +8443,8 @@ long u_markStmt(long s, long ctx) {
   switch (((Obj*)(intptr_t)s)->tag) {
   case T_Let: { long name = ((Obj*)(intptr_t)s)->v0; long ty = ((Obj*)(intptr_t)s)->v1; long e = ((Obj*)(intptr_t)s)->v2; return u_markLet(name, e, ctx); }
   case T_Bare: { long e = ((Obj*)(intptr_t)s)->v0; return u_markExpr(e, ctx); }
-  case T_If: { long c = ((Obj*)(intptr_t)s)->v0; long t = ((Obj*)(intptr_t)s)->v1; long el = ((Obj*)(intptr_t)s)->v2; return ({ long _t153 = ({ long _t151 = u_markExpr(c, ctx); long _t152 = u_markBlock(t, ctx); i_add(_t151, _t152, 4909); }); long _t154 = u_markBlock(el, ctx); i_add(_t153, _t154, 4909); }); }
-  case T_While: { long c = ((Obj*)(intptr_t)s)->v0; long b = ((Obj*)(intptr_t)s)->v1; return ({ long _t160 = u_markExpr(c, ctx); long _t161 = u_markBody(b, ctx); i_add(_t160, _t161, 4909); }); }
+  case T_If: { long c = ((Obj*)(intptr_t)s)->v0; long t = ((Obj*)(intptr_t)s)->v1; long el = ((Obj*)(intptr_t)s)->v2; return ({ long _t153 = ({ long _t151 = u_markExpr(c, ctx); long _t152 = u_markBlock(t, ctx); i_add(_t151, _t152, 4913); }); long _t154 = u_markBlock(el, ctx); i_add(_t153, _t154, 4913); }); }
+  case T_While: { long c = ((Obj*)(intptr_t)s)->v0; long b = ((Obj*)(intptr_t)s)->v1; return ({ long _t160 = u_markExpr(c, ctx); long _t161 = u_markBody(b, ctx); i_add(_t160, _t161, 4913); }); }
   case T_Ret: { long e = ((Obj*)(intptr_t)s)->v0; return u_markExpr(e, ctx); }
   case T_Line: { long n = ((Obj*)(intptr_t)s)->v0; return 0L; }
   case T_Jump: { long w = ((Obj*)(intptr_t)s)->v0; return 0L; }
@@ -8475,7 +8483,7 @@ long u_dropHeld(long n0, long ctx) {
 
   while ((j < n1)) {
 
-  key = l_atc(((R_TyEnv*)(intptr_t)((R_Ctx*)(intptr_t)ctx)->env)->names, j, 4943);
+  key = l_atc(((R_TyEnv*)(intptr_t)((R_Ctx*)(intptr_t)ctx)->env)->names, j, 4947);
 
   if (s_starts(key, (long)(intptr_t)"__i__")) {
 
@@ -8485,18 +8493,18 @@ long u_dropHeld(long n0, long ctx) {
 
   while ((i < n0)) {
 
-  if (s_eq(l_atc(((R_TyEnv*)(intptr_t)((R_Ctx*)(intptr_t)ctx)->env)->names, i, 4948), key)) {
+  if (s_eq(l_atc(((R_TyEnv*)(intptr_t)((R_Ctx*)(intptr_t)ctx)->env)->names, i, 4952), key)) {
 
-  was = l_atc(((R_TyEnv*)(intptr_t)((R_Ctx*)(intptr_t)ctx)->env)->tys, i, 4949);
+  was = l_atc(((R_TyEnv*)(intptr_t)((R_Ctx*)(intptr_t)ctx)->env)->tys, i, 4953);
   }
 
-  i = i_add(i, 1L, 4951);
+  i = i_add(i, 1L, 4955);
   }
 
   u_envPut(((R_Ctx*)(intptr_t)ctx)->env, key, was);
   }
 
-  j = i_add(j, 1L, 4955);
+  j = i_add(j, 1L, 4959);
   }
 
   return 0L;
@@ -8607,7 +8615,7 @@ long u_markExpr(long e, long ctx) {
   case T_Field: { long recv = ((Obj*)(intptr_t)e)->v0; long fld = ((Obj*)(intptr_t)e)->v1; return u_markExpr(recv, ctx); }
   case T_ListLit: { long es = ((Obj*)(intptr_t)e)->v0; return u_markAll(es, ctx); }
   case T_Call: { long name = ((Obj*)(intptr_t)e)->v0; long args = ((Obj*)(intptr_t)e)->v1; return u_markAll(args, ctx); }
-  case T_Bin: { long op = ((Obj*)(intptr_t)e)->v0; long a = ((Obj*)(intptr_t)e)->v1; long b = ((Obj*)(intptr_t)e)->v2; return ({ long _t248 = u_markExpr(a, ctx); long _t249 = u_markExpr(b, ctx); i_add(_t248, _t249, 5019); }); }
+  case T_Bin: { long op = ((Obj*)(intptr_t)e)->v0; long a = ((Obj*)(intptr_t)e)->v1; long b = ((Obj*)(intptr_t)e)->v2; return ({ long _t248 = u_markExpr(a, ctx); long _t249 = u_markExpr(b, ctx); i_add(_t248, _t249, 5023); }); }
   case T_Var: { long s = ((Obj*)(intptr_t)e)->v0; return 0L; }
   case T_Num: { long v = ((Obj*)(intptr_t)e)->v0; return 0L; }
   case T_FloatLit: { long s = ((Obj*)(intptr_t)e)->v0; return 0L; }
@@ -8649,7 +8657,7 @@ long u_markEach(long recv, long param, long body, long ctx) {
 
   if ((ed > 1L)) {
 
-  u_setHolding(param, i_sub(ed, 1L, 5049), ctx);
+  u_setHolding(param, i_sub(ed, 1L, 5053), ctx);
   }
   }
 
@@ -8720,7 +8728,7 @@ long u_markMethod(long recv, long name, long args, long ctx) {
 
   if ((ml >= 0L)) {
 
-  u_setHolding(root, i_add(i_add(ml, 1L, 5084), u_pathLen(recv), 5084), ctx);
+  u_setHolding(root, i_add(i_add(ml, 1L, 5088), u_pathLen(recv), 5088), ctx);
   }
   }
 
@@ -8749,7 +8757,7 @@ long u_checkEffects(long f, long ctx) {
 
   while ((k < m)) {
 
-  e = l_atc(used, k, 5099);
+  e = l_atc(used, k, 5103);
 
   if (((!u_hasName(((R_Fn*)(intptr_t)f)->effs, e)) && (!s_eq(e, (long)(intptr_t)"Fail")))) {
 
@@ -8761,7 +8769,7 @@ long u_checkEffects(long f, long ctx) {
   u_failAt(s_concat(s_concat((long)(intptr_t)"uses !", e), (long)(intptr_t)" but does not declare it"), ctx);
   }
 
-  k = i_add(k, 1L, 5107);
+  k = i_add(k, 1L, 5111);
   }
   }
 
@@ -8778,9 +8786,9 @@ long u_effBody(long body, long used, long ctx) {
 
   while ((k < m)) {
 
-  u_effStmt(l_atc(body, k, 5117), used, ctx);
+  u_effStmt(l_atc(body, k, 5121), used, ctx);
 
-  k = i_add(k, 1L, 5118);
+  k = i_add(k, 1L, 5122);
   }
 
   return 0L;
@@ -8840,7 +8848,7 @@ long u_effExpr(long e, long used, long ctx) {
 }
 long u_effMethodE(long recv, long name, long args, long used, long ctx) {
 
-  if (((((((s_eq(name, (long)(intptr_t)"print") || s_eq(name, (long)(intptr_t)"part")) || s_eq(name, (long)(intptr_t)"error")) || s_eq(name, (long)(intptr_t)"fetchWith")) || s_eq(name, (long)(intptr_t)"readBytes")) || s_eq(name, (long)(intptr_t)"writeBytes")) || s_eq(name, (long)(intptr_t)"appendBytes"))) {
+  if ((((((((s_eq(name, (long)(intptr_t)"print") || s_eq(name, (long)(intptr_t)"part")) || s_eq(name, (long)(intptr_t)"error")) || s_eq(name, (long)(intptr_t)"fetchWith")) || s_eq(name, (long)(intptr_t)"readBytes")) || s_eq(name, (long)(intptr_t)"readBytesAt")) || s_eq(name, (long)(intptr_t)"writeBytes")) || s_eq(name, (long)(intptr_t)"appendBytes"))) {
 
   l_push(used, (long)(intptr_t)"IO");
   }
@@ -8907,7 +8915,7 @@ long u_effCallE(long name, long args, long used, long ctx) {
 
   while ((k < m)) {
 
-  g = l_atc(fns, k, 5204);
+  g = l_atc(fns, k, 5208);
 
   if (s_eq(((R_Fn*)(intptr_t)g)->name, name)) {
 
@@ -8930,22 +8938,22 @@ long u_effCallE(long name, long args, long used, long ctx) {
 
   while ((j < l_len(args))) {
 
-  if ((({ long _t66 = ((R_Sigs*)(intptr_t)((R_Ctx*)(intptr_t)ctx)->sigs)->mutP; long _t69 = ({ long _t67 = s_concat(name, (long)(intptr_t)":"); long _t68 = i_tostr(j); s_concat(_t67, _t68); }); u_hasName(_t66, _t69); }) && u_handed(l_atc(args, j, 5214), ctx))) {
+  if ((({ long _t66 = ((R_Sigs*)(intptr_t)((R_Ctx*)(intptr_t)ctx)->sigs)->mutP; long _t69 = ({ long _t67 = s_concat(name, (long)(intptr_t)":"); long _t68 = i_tostr(j); s_concat(_t67, _t68); }); u_hasName(_t66, _t69); }) && u_handed(l_atc(args, j, 5218), ctx))) {
 
   l_push(used, (long)(intptr_t)"Mut");
   }
 
-  if ((({ long _t72 = ((R_Sigs*)(intptr_t)((R_Ctx*)(intptr_t)ctx)->sigs)->mutP; long _t75 = ({ long _t73 = s_concat(s_concat((long)(intptr_t)"deep:", name), (long)(intptr_t)":"); long _t74 = i_tostr(j); s_concat(_t73, _t74); }); u_hasName(_t72, _t75); }) && (u_holdDepth(l_atc(args, j, 5217), ctx) > 0L))) {
+  if ((({ long _t72 = ((R_Sigs*)(intptr_t)((R_Ctx*)(intptr_t)ctx)->sigs)->mutP; long _t75 = ({ long _t73 = s_concat(s_concat((long)(intptr_t)"deep:", name), (long)(intptr_t)":"); long _t74 = i_tostr(j); s_concat(_t73, _t74); }); u_hasName(_t72, _t75); }) && (u_holdDepth(l_atc(args, j, 5221), ctx) > 0L))) {
 
   l_push(used, (long)(intptr_t)"Mut");
   }
 
-  j = i_add(j, 1L, 5220);
+  j = i_add(j, 1L, 5224);
   }
   }
   }
 
-  k = i_add(k, 1L, 5224);
+  k = i_add(k, 1L, 5228);
   }
 
   u_effArgs(args, used, ctx);
@@ -9013,9 +9021,9 @@ long u_effArgs(long args, long used, long ctx) {
 
   while ((k < m)) {
 
-  u_effExpr(l_atc(args, k, 5260), used, ctx);
+  u_effExpr(l_atc(args, k, 5264), used, ctx);
 
-  k = i_add(k, 1L, 5261);
+  k = i_add(k, 1L, 5265);
   }
 
   return 0L;
@@ -9031,9 +9039,9 @@ long u_addAll(long src, long dst) {
 
   while ((k < m)) {
 
-  l_push(dst, l_atc(src, k, 5270));
+  l_push(dst, l_atc(src, k, 5274));
 
-  k = i_add(k, 1L, 5271);
+  k = i_add(k, 1L, 5275);
   }
 
   return 0L;
@@ -9045,7 +9053,7 @@ long u_caseArityIn(long t, long tag) {
   long m = 0;
   long c = 0;
 
-  r = i_sub(0L, 1L, 5277);
+  r = i_sub(0L, 1L, 5281);
 
   k = 0L;
 
@@ -9053,14 +9061,14 @@ long u_caseArityIn(long t, long tag) {
 
   while ((k < m)) {
 
-  c = l_atc(((R_TyDef*)(intptr_t)t)->cases, k, 5281);
+  c = l_atc(((R_TyDef*)(intptr_t)t)->cases, k, 5285);
 
   if (s_eq(((R_Case*)(intptr_t)c)->cname, tag)) {
 
   r = ((R_Case*)(intptr_t)c)->arity;
   }
 
-  k = i_add(k, 1L, 5285);
+  k = i_add(k, 1L, 5289);
   }
 
   return r;
@@ -9077,14 +9085,14 @@ long u_checkCases(long t, long arms, long ctx) {
 
   while ((k < m)) {
 
-  c = l_atc(((R_TyDef*)(intptr_t)t)->cases, k, 5294);
+  c = l_atc(((R_TyDef*)(intptr_t)t)->cases, k, 5298);
 
   if ((!u_armCovers(arms, ((R_Case*)(intptr_t)c)->cname))) {
 
   u_failAt(({ long _t28 = s_concat(s_concat((long)(intptr_t)"non-exhaustive match in ", ((R_TyDef*)(intptr_t)t)->name), (long)(intptr_t)", missing case: "); long _t29 = ((R_Case*)(intptr_t)c)->cname; s_concat(_t28, _t29); }), ctx);
   }
 
-  k = i_add(k, 1L, 5298);
+  k = i_add(k, 1L, 5302);
   }
 
   return 0L;
@@ -9103,12 +9111,12 @@ long u_armCovers(long arms, long cname) {
 
   while ((k < m)) {
 
-  if (s_eq(((R_Arm*)(intptr_t)l_atc(arms, k, 5308))->tag, cname)) {
+  if (s_eq(((R_Arm*)(intptr_t)l_atc(arms, k, 5312))->tag, cname)) {
 
   found = true;
   }
 
-  k = i_add(k, 1L, 5311);
+  k = i_add(k, 1L, 5315);
   }
 
   return found;
@@ -9127,12 +9135,12 @@ long u_armHasBind(long arms) {
 
   while ((k < m)) {
 
-  if ((l_len(((R_Arm*)(intptr_t)l_atc(arms, k, 5321))->binds) > 0L)) {
+  if ((l_len(((R_Arm*)(intptr_t)l_atc(arms, k, 5325))->binds) > 0L)) {
 
   has = true;
   }
 
-  k = i_add(k, 1L, 5324);
+  k = i_add(k, 1L, 5328);
   }
 
   return has;
@@ -9192,7 +9200,7 @@ long u_hoist(long ops, long ctx) {
 
   if ((!u_calm(o))) {
 
-  busy = i_add(busy, 1L, 5374);
+  busy = i_add(busy, 1L, 5378);
   }
   }
   }
@@ -9253,7 +9261,7 @@ long u_emitBin(long op, long a, long b, long ctx) {
 
   h = u_hoist(l_with(l_with(l_new(), a), b), ctx);
 
-  return ({ long _t23 = ((R_Hoist*)(intptr_t)h)->pre; long _t26 = ({ long _t24 = l_atc(((R_Hoist*)(intptr_t)h)->ops, 0L, 5409); long _t25 = l_atc(((R_Hoist*)(intptr_t)h)->ops, 1L, 5409); u_emitBin0(op, _t24, _t25, ctx); }); u_inOrder(_t23, _t26); });
+  return ({ long _t23 = ((R_Hoist*)(intptr_t)h)->pre; long _t26 = ({ long _t24 = l_atc(((R_Hoist*)(intptr_t)h)->ops, 0L, 5413); long _t25 = l_atc(((R_Hoist*)(intptr_t)h)->ops, 1L, 5413); u_emitBin0(op, _t24, _t25, ctx); }); u_inOrder(_t23, _t26); });
   return 0;
 }
 long u_emitCall(long name, long args, long ctx) {
@@ -9272,7 +9280,7 @@ long u_emitMethod(long recv, long name, long args, long ctx) {
 
   if ((s_eq(name, (long)(intptr_t)"slice") && (l_len(args) == 1L))) {
 
-  return u_emitMethod(recv, name, ({ long _t45 = l_atc(args, 0L, 5420); long _t46 = Field(recv, (long)(intptr_t)"length"); l_with(l_with(l_new(), _t45), _t46); }), ctx);
+  return u_emitMethod(recv, name, ({ long _t45 = l_atc(args, 0L, 5424); long _t46 = Field(recv, (long)(intptr_t)"length"); l_with(l_with(l_new(), _t45), _t46); }), ctx);
   }
 
   if ((s_eq(name, (long)(intptr_t)"and") || s_eq(name, (long)(intptr_t)"or"))) {
@@ -9300,12 +9308,12 @@ long u_emitMethod(long recv, long name, long args, long ctx) {
 
   while ((k < l_len(((R_Hoist*)(intptr_t)h)->ops))) {
 
-  l_push(rest, l_atc(((R_Hoist*)(intptr_t)h)->ops, k, 5433));
+  l_push(rest, l_atc(((R_Hoist*)(intptr_t)h)->ops, k, 5437));
 
-  k = i_add(k, 1L, 5434);
+  k = i_add(k, 1L, 5438);
   }
 
-  return ({ long _t63 = ((R_Hoist*)(intptr_t)h)->pre; long _t64 = u_emitMethod0(l_atc(((R_Hoist*)(intptr_t)h)->ops, 0L, 5436), name, rest, ctx); u_inOrder(_t63, _t64); });
+  return ({ long _t63 = ((R_Hoist*)(intptr_t)h)->pre; long _t64 = u_emitMethod0(l_atc(((R_Hoist*)(intptr_t)h)->ops, 0L, 5440), name, rest, ctx); u_inOrder(_t63, _t64); });
   return 0;
 }
 long u_emitList(long es, long ctx) {
@@ -9329,9 +9337,9 @@ long u_emitList0(long es, long ctx) {
 
   while ((k < m)) {
 
-  r = s_concat(({ long _t24 = s_concat(s_concat((long)(intptr_t)"l_with(", r), (long)(intptr_t)", "); long _t25 = u_emitExpr(l_atc(es, k, 5450), ctx); s_concat(_t24, _t25); }), (long)(intptr_t)")");
+  r = s_concat(({ long _t24 = s_concat(s_concat((long)(intptr_t)"l_with(", r), (long)(intptr_t)", "); long _t25 = u_emitExpr(l_atc(es, k, 5454), ctx); s_concat(_t24, _t25); }), (long)(intptr_t)")");
 
-  k = i_add(k, 1L, 5451);
+  k = i_add(k, 1L, 5455);
   }
 
   return r;
@@ -9344,7 +9352,7 @@ long u_listType(long es, long ctx) {
 
   if ((l_len(es) > 0L)) {
 
-  r = s_concat(s_concat((long)(intptr_t)"List[", u_exprType(l_atc(es, 0L, 5459), ctx)), (long)(intptr_t)"]");
+  r = s_concat(s_concat((long)(intptr_t)"List[", u_exprType(l_atc(es, 0L, 5463), ctx)), (long)(intptr_t)"]");
   }
 
   return r;
@@ -9601,9 +9609,9 @@ long u_emitCall0(long name, long args, long ctx) {
   u_failAt((long)(intptr_t)"assert takes one Bool", ctx);
   }
 
-  if ((!s_eq(u_exprType(l_atc(args, 0L, 5626), ctx), (long)(intptr_t)"Bool"))) {
+  if ((!s_eq(u_exprType(l_atc(args, 0L, 5630), ctx), (long)(intptr_t)"Bool"))) {
 
-  u_failAt(s_concat((long)(intptr_t)"assert needs a Bool, got ", u_exprType(l_atc(args, 0L, 5627), ctx)), ctx);
+  u_failAt(s_concat((long)(intptr_t)"assert needs a Bool, got ", u_exprType(l_atc(args, 0L, 5631), ctx)), ctx);
   }
   }
 
@@ -9616,9 +9624,9 @@ long u_emitCall0(long name, long args, long ctx) {
   u_failAt((long)(intptr_t)"exit takes the exit status, one Int", ctx);
   }
 
-  if ((!s_eq(u_exprType(l_atc(args, 0L, 5635), ctx), (long)(intptr_t)"Int"))) {
+  if ((!s_eq(u_exprType(l_atc(args, 0L, 5639), ctx), (long)(intptr_t)"Int"))) {
 
-  u_failAt(s_concat((long)(intptr_t)"exit takes the exit status as an Int, got ", u_exprType(l_atc(args, 0L, 5636), ctx)), ctx);
+  u_failAt(s_concat((long)(intptr_t)"exit takes the exit status as an Int, got ", u_exprType(l_atc(args, 0L, 5640), ctx)), ctx);
   }
   }
 
@@ -9639,7 +9647,7 @@ long u_checkReturn(long f, long ctx) {
 
   if ((n > 0L)) {
 
-  ({ long _t17 = l_atc(((R_Fn*)(intptr_t)f)->body, i_sub(n, 1L, 5652), 5652); long _t18 = ((R_Fn*)(intptr_t)f)->ret; u_checkReturnStmt(_t17, _t18, ctx); });
+  ({ long _t17 = l_atc(((R_Fn*)(intptr_t)f)->body, i_sub(n, 1L, 5656), 5656); long _t18 = ((R_Fn*)(intptr_t)f)->ret; u_checkReturnStmt(_t17, _t18, ctx); });
   }
   }
 
@@ -9712,7 +9720,7 @@ long u_checkCall(long name, long args, long ctx) {
 
   while ((k < m)) {
 
-  f = l_atc(fns, k, 5705);
+  f = l_atc(fns, k, 5709);
 
   if (s_eq(((R_Fn*)(intptr_t)f)->name, name)) {
 
@@ -9724,7 +9732,7 @@ long u_checkCall(long name, long args, long ctx) {
   u_checkArgTypes(name, ((R_Fn*)(intptr_t)f)->ptypes, args, ctx);
   }
 
-  k = i_add(k, 1L, 5712);
+  k = i_add(k, 1L, 5716);
   }
 
   recs = ((R_Sigs*)(intptr_t)((R_Ctx*)(intptr_t)ctx)->sigs)->records;
@@ -9735,7 +9743,7 @@ long u_checkCall(long name, long args, long ctx) {
 
   while ((k < m)) {
 
-  rec = l_atc(recs, k, 5718);
+  rec = l_atc(recs, k, 5722);
 
   if (s_eq(((R_RecDef*)(intptr_t)rec)->name, name)) {
 
@@ -9747,7 +9755,7 @@ long u_checkCall(long name, long args, long ctx) {
   u_checkArgTypes(name, ((R_RecDef*)(intptr_t)rec)->ftypes, args, ctx);
   }
 
-  k = i_add(k, 1L, 5725);
+  k = i_add(k, 1L, 5729);
   }
 
   types = ((R_Sigs*)(intptr_t)((R_Ctx*)(intptr_t)ctx)->sigs)->types;
@@ -9758,14 +9766,14 @@ long u_checkCall(long name, long args, long ctx) {
 
   while ((k < m)) {
 
-  ar = u_caseArityIn(l_atc(types, k, 5731), name);
+  ar = u_caseArityIn(l_atc(types, k, 5735), name);
 
   if (((!(ar < 0L)) && (!(l_len(args) == ar)))) {
 
   u_failAt(({ long _t98 = s_concat(({ long _t96 = s_concat(s_concat((long)(intptr_t)"case ", name), (long)(intptr_t)" takes "); long _t97 = i_tostr(ar); s_concat(_t96, _t97); }), (long)(intptr_t)" values, got "); long _t99 = i_tostr(l_len(args)); s_concat(_t98, _t99); }), ctx);
   }
 
-  k = i_add(k, 1L, 5735);
+  k = i_add(k, 1L, 5739);
   }
 
   return 0L;
@@ -9785,16 +9793,16 @@ long u_checkArgTypes(long name, long ptypes, long args, long ctx) {
 
   while ((k < n)) {
 
-  pt = l_atc(ptypes, k, 5745);
+  pt = l_atc(ptypes, k, 5749);
 
-  at = u_exprType(l_atc(args, k, 5746), ctx);
+  at = u_exprType(l_atc(args, k, 5750), ctx);
 
   if ((!u_compatible(pt, at, ctx))) {
 
-  u_failAt(s_concat(s_concat(s_concat(s_concat(s_concat(s_concat(s_concat((long)(intptr_t)"argument ", i_tostr(i_add(k, 1L, 5748))), (long)(intptr_t)" of "), name), (long)(intptr_t)": expects "), pt), (long)(intptr_t)", got "), at), ctx);
+  u_failAt(s_concat(s_concat(s_concat(s_concat(s_concat(s_concat(s_concat((long)(intptr_t)"argument ", i_tostr(i_add(k, 1L, 5752))), (long)(intptr_t)" of "), name), (long)(intptr_t)": expects "), pt), (long)(intptr_t)", got "), at), ctx);
   }
 
-  k = i_add(k, 1L, 5750);
+  k = i_add(k, 1L, 5754);
   }
   }
 
@@ -9904,12 +9912,12 @@ long u_isVariant(long t, long ctx) {
 
   while ((k < m)) {
 
-  if (s_eq(((R_TyDef*)(intptr_t)l_atc(types, k, 5822))->name, t)) {
+  if (s_eq(((R_TyDef*)(intptr_t)l_atc(types, k, 5826))->name, t)) {
 
   found = true;
   }
 
-  k = i_add(k, 1L, 5825);
+  k = i_add(k, 1L, 5829);
   }
 
   return found;
@@ -10264,7 +10272,7 @@ long u_recHasField(long t, long fld, long ctx) {
 
   while ((k < m)) {
 
-  rec = l_atc(recs, k, 6043);
+  rec = l_atc(recs, k, 6047);
 
   if (s_eq(((R_RecDef*)(intptr_t)rec)->name, t)) {
 
@@ -10274,7 +10282,7 @@ long u_recHasField(long t, long fld, long ctx) {
   }
   }
 
-  k = i_add(k, 1L, 6049);
+  k = i_add(k, 1L, 6053);
   }
 
   return found;
@@ -10309,7 +10317,7 @@ long u_capNeed(long name) {
   r = (long)(intptr_t)"Screen";
   }
 
-  if (((((((((((s_eq(name, (long)(intptr_t)"read") || s_eq(name, (long)(intptr_t)"write")) || s_eq(name, (long)(intptr_t)"readBytes")) || s_eq(name, (long)(intptr_t)"writeBytes")) || s_eq(name, (long)(intptr_t)"appendBytes")) || s_eq(name, (long)(intptr_t)"append")) || s_eq(name, (long)(intptr_t)"list")) || s_eq(name, (long)(intptr_t)"exists")) || s_eq(name, (long)(intptr_t)"wait")) || s_eq(name, (long)(intptr_t)"rename")) || s_eq(name, (long)(intptr_t)"delete"))) {
+  if ((((((((((((s_eq(name, (long)(intptr_t)"read") || s_eq(name, (long)(intptr_t)"write")) || s_eq(name, (long)(intptr_t)"readBytes")) || s_eq(name, (long)(intptr_t)"readBytesAt")) || s_eq(name, (long)(intptr_t)"writeBytes")) || s_eq(name, (long)(intptr_t)"appendBytes")) || s_eq(name, (long)(intptr_t)"append")) || s_eq(name, (long)(intptr_t)"list")) || s_eq(name, (long)(intptr_t)"exists")) || s_eq(name, (long)(intptr_t)"wait")) || s_eq(name, (long)(intptr_t)"rename")) || s_eq(name, (long)(intptr_t)"delete"))) {
 
   r = (long)(intptr_t)"Files";
   }
@@ -10454,7 +10462,7 @@ long u_checkMethod(long t, long name, long args, long ctx) {
 
   if ((s_eq(name, (long)(intptr_t)"at") && (l_len(args) == 1L))) {
 
-  at = u_exprType(l_atc(args, 0L, 6171), ctx);
+  at = u_exprType(l_atc(args, 0L, 6175), ctx);
 
   if ((s_eq(at, (long)(intptr_t)"Str") || s_eq(at, (long)(intptr_t)"Float"))) {
 
@@ -10464,7 +10472,7 @@ long u_checkMethod(long t, long name, long args, long ctx) {
 
   if (((s_eq(name, (long)(intptr_t)"push") && u_isListType(t)) && (l_len(args) == 1L))) {
 
-  pt = u_exprType(l_atc(args, 0L, 6177), ctx);
+  pt = u_exprType(l_atc(args, 0L, 6181), ctx);
 
   if ((!u_compatible(u_elemOf(t), pt, ctx))) {
 
@@ -10474,12 +10482,12 @@ long u_checkMethod(long t, long name, long args, long ctx) {
 
   if (((s_eq(name, (long)(intptr_t)"set") && u_isListType(t)) && (l_len(args) == 2L))) {
 
-  if ((!s_eq(u_exprType(l_atc(args, 0L, 6183), ctx), (long)(intptr_t)"Int"))) {
+  if ((!s_eq(u_exprType(l_atc(args, 0L, 6187), ctx), (long)(intptr_t)"Int"))) {
 
-  u_failAt(s_concat((long)(intptr_t)"set on a list expects the place as an Int, got ", u_exprType(l_atc(args, 0L, 6184), ctx)), ctx);
+  u_failAt(s_concat((long)(intptr_t)"set on a list expects the place as an Int, got ", u_exprType(l_atc(args, 0L, 6188), ctx)), ctx);
   }
 
-  pt = u_exprType(l_atc(args, 1L, 6186), ctx);
+  pt = u_exprType(l_atc(args, 1L, 6190), ctx);
 
   if ((!u_compatible(u_elemOf(t), pt, ctx))) {
 
@@ -10494,15 +10502,15 @@ long u_checkMethod(long t, long name, long args, long ctx) {
   u_failAt(s_concat(s_concat((long)(intptr_t)"join puts a list of texts together; ", t), (long)(intptr_t)" has no method join"), ctx);
   }
 
-  if ((!s_eq(u_exprType(l_atc(args, 0L, 6195), ctx), (long)(intptr_t)"Str"))) {
+  if ((!s_eq(u_exprType(l_atc(args, 0L, 6199), ctx), (long)(intptr_t)"Str"))) {
 
-  u_failAt(s_concat((long)(intptr_t)"join expects the text to put between, got ", u_exprType(l_atc(args, 0L, 6196), ctx)), ctx);
+  u_failAt(s_concat((long)(intptr_t)"join expects the text to put between, got ", u_exprType(l_atc(args, 0L, 6200), ctx)), ctx);
   }
   }
 
   if (s_eq(name, (long)(intptr_t)"findByte")) {
 
-  if ((((!s_eq(t, (long)(intptr_t)"Bytes")) || (!s_eq(u_exprType(l_atc(args, 0L, 6200), ctx), (long)(intptr_t)"Int"))) || (!s_eq(u_exprType(l_atc(args, 1L, 6200), ctx), (long)(intptr_t)"Int")))) {
+  if ((((!s_eq(t, (long)(intptr_t)"Bytes")) || (!s_eq(u_exprType(l_atc(args, 0L, 6204), ctx), (long)(intptr_t)"Int"))) || (!s_eq(u_exprType(l_atc(args, 1L, 6204), ctx), (long)(intptr_t)"Int")))) {
 
   u_failAt((long)(intptr_t)"findByte(n, from) gives the place of the next byte n in Bytes, or -1", ctx);
   }
@@ -10523,15 +10531,23 @@ long u_checkMethod(long t, long name, long args, long ctx) {
 
   if ((!s_eq(u_exprType(a, ctx), (long)(intptr_t)"Int"))) {
 
-  u_failAt(({ long _t133 = s_concat(name, (long)(intptr_t)" expects Int, got "); long _t134 = u_exprType(a, ctx); s_concat(_t133, _t134); }), ctx);
+  u_failAt(({ long _t136 = s_concat(name, (long)(intptr_t)" expects Int, got "); long _t137 = u_exprType(a, ctx); s_concat(_t136, _t137); }), ctx);
   }
   }
+  }
+  }
+
+  if ((s_eq(name, (long)(intptr_t)"readBytesAt") && (l_len(args) == 3L))) {
+
+  if (((!s_eq(u_exprType(l_atc(args, 1L, 6219), ctx), (long)(intptr_t)"Int")) || (!s_eq(u_exprType(l_atc(args, 2L, 6219), ctx), (long)(intptr_t)"Int")))) {
+
+  u_failAt((long)(intptr_t)"readBytesAt takes a path, the place to start at and how many bytes, both whole numbers", ctx);
   }
   }
 
   if (((s_eq(name, (long)(intptr_t)"writeBytes") || s_eq(name, (long)(intptr_t)"appendBytes")) && (l_len(args) == 2L))) {
 
-  bt = u_exprType(l_atc(args, 1L, 6215), ctx);
+  bt = u_exprType(l_atc(args, 1L, 6224), ctx);
 
   if (((!s_eq(bt, (long)(intptr_t)"List[Int]")) && (!s_eq(bt, (long)(intptr_t)"Bytes")))) {
 
@@ -10541,7 +10557,7 @@ long u_checkMethod(long t, long name, long args, long ctx) {
 
   if ((((s_eq(name, (long)(intptr_t)"print") || s_eq(name, (long)(intptr_t)"part")) || s_eq(name, (long)(intptr_t)"error")) && (l_len(args) == 1L))) {
 
-  if (s_eq(u_exprType(l_atc(args, 0L, 6221), ctx), (long)(intptr_t)"Bytes")) {
+  if (s_eq(u_exprType(l_atc(args, 0L, 6230), ctx), (long)(intptr_t)"Bytes")) {
 
   u_failAt((long)(intptr_t)"Bytes cannot be printed; print a part with textAt(i, n) or a number with at(i)", ctx);
   }
@@ -10562,7 +10578,7 @@ long u_checkMethod(long t, long name, long args, long ctx) {
 
   if ((!s_eq(u_exprType(a, ctx), (long)(intptr_t)"Str"))) {
 
-  u_failAt(({ long _t150 = s_concat(name, (long)(intptr_t)" takes its pattern as a text, got "); long _t151 = u_exprType(a, ctx); s_concat(_t150, _t151); }), ctx);
+  u_failAt(({ long _t156 = s_concat(name, (long)(intptr_t)" takes its pattern as a text, got "); long _t157 = u_exprType(a, ctx); s_concat(_t156, _t157); }), ctx);
   }
   }
   }
@@ -10570,7 +10586,7 @@ long u_checkMethod(long t, long name, long args, long ctx) {
 
   if ((s_eq(name, (long)(intptr_t)"json") && (l_len(args) == 1L))) {
 
-  if (((!s_eq(t, (long)(intptr_t)"Str")) || (!s_eq(u_exprType(l_atc(args, 0L, 6236), ctx), (long)(intptr_t)"Str")))) {
+  if (((!s_eq(t, (long)(intptr_t)"Str")) || (!s_eq(u_exprType(l_atc(args, 0L, 6245), ctx), (long)(intptr_t)"Str")))) {
 
   u_failAt((long)(intptr_t)"json takes a key or a place as a text, and gives the value there as a text", ctx);
   }
@@ -10578,7 +10594,7 @@ long u_checkMethod(long t, long name, long args, long ctx) {
 
   if ((s_eq(name, (long)(intptr_t)"find") && (l_len(args) == 1L))) {
 
-  if (((!s_eq(t, (long)(intptr_t)"Str")) || (!s_eq(u_exprType(l_atc(args, 0L, 6241), ctx), (long)(intptr_t)"Str")))) {
+  if (((!s_eq(t, (long)(intptr_t)"Str")) || (!s_eq(u_exprType(l_atc(args, 0L, 6250), ctx), (long)(intptr_t)"Str")))) {
 
   u_failAt((long)(intptr_t)"find looks for a text in a text and gives its place, or -1", ctx);
   }
@@ -10586,9 +10602,9 @@ long u_checkMethod(long t, long name, long args, long ctx) {
 
   if ((s_eq(name, (long)(intptr_t)"remove") && u_anyMap(t))) {
 
-  if ((!s_eq(u_exprType(l_atc(args, 0L, 6246), ctx), (long)(intptr_t)"Str"))) {
+  if ((!s_eq(u_exprType(l_atc(args, 0L, 6255), ctx), (long)(intptr_t)"Str"))) {
 
-  u_failAt(s_concat((long)(intptr_t)"remove on a map expects the key as a Str, got ", u_exprType(l_atc(args, 0L, 6247), ctx)), ctx);
+  u_failAt(s_concat((long)(intptr_t)"remove on a map expects the key as a Str, got ", u_exprType(l_atc(args, 0L, 6256), ctx)), ctx);
   }
   }
 
@@ -10599,9 +10615,9 @@ long u_checkMethod(long t, long name, long args, long ctx) {
   u_failAt(s_concat(s_concat((long)(intptr_t)"remove takes an item out of a list or a key out of a map; ", t), (long)(intptr_t)" has no method remove"), ctx);
   }
 
-  if ((!s_eq(u_exprType(l_atc(args, 0L, 6254), ctx), (long)(intptr_t)"Int"))) {
+  if ((!s_eq(u_exprType(l_atc(args, 0L, 6263), ctx), (long)(intptr_t)"Int"))) {
 
-  u_failAt(s_concat((long)(intptr_t)"remove expects the place as an Int, got ", u_exprType(l_atc(args, 0L, 6255), ctx)), ctx);
+  u_failAt(s_concat((long)(intptr_t)"remove expects the place as an Int, got ", u_exprType(l_atc(args, 0L, 6264), ctx)), ctx);
   }
   }
   }
@@ -10633,7 +10649,7 @@ long u_checkSysField(long t, long fld, long ctx) {
 long u_methodArgs(long name) {
   long r = 0;
 
-  r = i_sub(0L, 1L, 6279);
+  r = i_sub(0L, 1L, 6288);
 
   if (((((((((((((((((((((((((((((((((((((((u_isTextMethod(name) || s_eq(name, (long)(intptr_t)"print")) || s_eq(name, (long)(intptr_t)"read")) || s_eq(name, (long)(intptr_t)"list")) || s_eq(name, (long)(intptr_t)"exists")) || s_eq(name, (long)(intptr_t)"wait")) || s_eq(name, (long)(intptr_t)"sleep")) || s_eq(name, (long)(intptr_t)"delete")) || s_eq(name, (long)(intptr_t)"remove")) || s_eq(name, (long)(intptr_t)"bitAnd")) || s_eq(name, (long)(intptr_t)"bitOr")) || s_eq(name, (long)(intptr_t)"bitXor")) || s_eq(name, (long)(intptr_t)"shl")) || s_eq(name, (long)(intptr_t)"shr")) || s_eq(name, (long)(intptr_t)"fetch")) || s_eq(name, (long)(intptr_t)"reach")) || s_eq(name, (long)(intptr_t)"part")) || s_eq(name, (long)(intptr_t)"error")) || s_eq(name, (long)(intptr_t)"atan2")) || s_eq(name, (long)(intptr_t)"pow")) || s_eq(name, (long)(intptr_t)"atan2_c")) || s_eq(name, (long)(intptr_t)"pow_c")) || s_eq(name, (long)(intptr_t)"readBytes")) || s_eq(name, (long)(intptr_t)"floatAt")) || s_eq(name, (long)(intptr_t)"secsOf")) || s_eq(name, (long)(intptr_t)"date")) || s_eq(name, (long)(intptr_t)"var")) || s_eq(name, (long)(intptr_t)"mod")) || s_eq(name, (long)(intptr_t)"atan2")) || s_eq(name, (long)(intptr_t)"get")) || s_eq(name, (long)(intptr_t)"has")) || s_eq(name, (long)(intptr_t)"ge")) || s_eq(name, (long)(intptr_t)"le")) || s_eq(name, (long)(intptr_t)"and")) || s_eq(name, (long)(intptr_t)"or")) || s_eq(name, (long)(intptr_t)"send")) || s_eq(name, (long)(intptr_t)"request")) || s_eq(name, (long)(intptr_t)"end")) || s_eq(name, (long)(intptr_t)"parallel"))) {
 
@@ -10645,7 +10661,7 @@ long u_methodArgs(long name) {
   r = 2L;
   }
 
-  if (((s_eq(name, (long)(intptr_t)"feed") || s_eq(name, (long)(intptr_t)"output")) || s_eq(name, (long)(intptr_t)"send"))) {
+  if ((((s_eq(name, (long)(intptr_t)"feed") || s_eq(name, (long)(intptr_t)"output")) || s_eq(name, (long)(intptr_t)"send")) || s_eq(name, (long)(intptr_t)"readBytesAt"))) {
 
   r = 3L;
   }
@@ -10666,11 +10682,11 @@ long u_emitSetField(long recv, long fld, long args, long ctx) {
 
   u_checkField(t, fld, ctx);
 
-  ({ long _t24 = l_atc(args, 0L, 6298); long _t25 = u_fieldType(recv, fld, ctx); long _t26 = s_concat((long)(intptr_t)".", fld); u_wantType(_t24, _t25, _t26, ctx); });
+  ({ long _t24 = l_atc(args, 0L, 6307); long _t25 = u_fieldType(recv, fld, ctx); long _t26 = s_concat((long)(intptr_t)".", fld); u_wantType(_t24, _t25, _t26, ctx); });
 
   recvC = u_emitExpr(recv, ctx);
 
-  return s_concat(({ long _t31 = s_concat(s_concat(s_concat(s_concat(s_concat(s_concat((long)(intptr_t)"(((R_", t), (long)(intptr_t)"*)(intptr_t)"), recvC), (long)(intptr_t)")->"), fld), (long)(intptr_t)" = "); long _t32 = u_emitExpr(l_atc(args, 0L, 6300), ctx); s_concat(_t31, _t32); }), (long)(intptr_t)", 0L)");
+  return s_concat(({ long _t31 = s_concat(s_concat(s_concat(s_concat(s_concat(s_concat((long)(intptr_t)"(((R_", t), (long)(intptr_t)"*)(intptr_t)"), recvC), (long)(intptr_t)")->"), fld), (long)(intptr_t)" = "); long _t32 = u_emitExpr(l_atc(args, 0L, 6309), ctx); s_concat(_t31, _t32); }), (long)(intptr_t)", 0L)");
   return 0;
 }
 long u_emitMethod0(long recv, long name, long args, long ctx) {
@@ -10690,7 +10706,7 @@ long u_emitMethod0(long recv, long name, long args, long ctx) {
 
   if (u_isSetField(name)) {
 
-  return u_emitSetField(recv, s_slicec(name, 1L, s_len(name), 6305), args, ctx);
+  return u_emitSetField(recv, s_slicec(name, 1L, s_len(name), 6314), args, ctx);
   }
 
   rv = u_rootVar(recv);
@@ -10709,15 +10725,15 @@ long u_emitMethod0(long recv, long name, long args, long ctx) {
   u_failAt((long)(intptr_t)"a Term has key, rows, cols, clear, stop and put(row, col, text, style)", ctx);
   }
 
-  u_wantType(l_atc(args, 0L, 6316), (long)(intptr_t)"Int", (long)(intptr_t)"put", ctx);
+  u_wantType(l_atc(args, 0L, 6325), (long)(intptr_t)"Int", (long)(intptr_t)"put", ctx);
 
-  u_wantType(l_atc(args, 1L, 6317), (long)(intptr_t)"Int", (long)(intptr_t)"put", ctx);
+  u_wantType(l_atc(args, 1L, 6326), (long)(intptr_t)"Int", (long)(intptr_t)"put", ctx);
 
-  u_wantType(l_atc(args, 2L, 6318), (long)(intptr_t)"Str", (long)(intptr_t)"put", ctx);
+  u_wantType(l_atc(args, 2L, 6327), (long)(intptr_t)"Str", (long)(intptr_t)"put", ctx);
 
-  u_wantType(l_atc(args, 3L, 6319), (long)(intptr_t)"Str", (long)(intptr_t)"put", ctx);
+  u_wantType(l_atc(args, 3L, 6328), (long)(intptr_t)"Str", (long)(intptr_t)"put", ctx);
 
-  return s_concat(({ long _t389 = s_concat(({ long _t387 = s_concat(({ long _t385 = s_concat(({ long _t383 = s_concat(s_concat((long)(intptr_t)"simpler_term_put(", u_emitExpr(l_atc(args, 0L, 6320), ctx)), (long)(intptr_t)", "); long _t384 = u_emitExpr(l_atc(args, 1L, 6320), ctx); s_concat(_t383, _t384); }), (long)(intptr_t)", "); long _t386 = u_emitExpr(l_atc(args, 2L, 6320), ctx); s_concat(_t385, _t386); }), (long)(intptr_t)", "); long _t388 = u_emitExpr(l_atc(args, 3L, 6320), ctx); s_concat(_t387, _t388); }), (long)(intptr_t)", "); long _t390 = u_envGet(((R_Ctx*)(intptr_t)ctx)->env, (long)(intptr_t)"__line__"); s_concat(_t389, _t390); }), (long)(intptr_t)")");
+  return s_concat(({ long _t393 = s_concat(({ long _t391 = s_concat(({ long _t389 = s_concat(({ long _t387 = s_concat(s_concat((long)(intptr_t)"simpler_term_put(", u_emitExpr(l_atc(args, 0L, 6329), ctx)), (long)(intptr_t)", "); long _t388 = u_emitExpr(l_atc(args, 1L, 6329), ctx); s_concat(_t387, _t388); }), (long)(intptr_t)", "); long _t390 = u_emitExpr(l_atc(args, 2L, 6329), ctx); s_concat(_t389, _t390); }), (long)(intptr_t)", "); long _t392 = u_emitExpr(l_atc(args, 3L, 6329), ctx); s_concat(_t391, _t392); }), (long)(intptr_t)", "); long _t394 = u_envGet(((R_Ctx*)(intptr_t)ctx)->env, (long)(intptr_t)"__line__"); s_concat(_t393, _t394); }), (long)(intptr_t)")");
   }
 
   u_checkCap(recv, name, ctx);
@@ -10731,19 +10747,19 @@ long u_emitMethod0(long recv, long name, long args, long ctx) {
 
   if ((!(l_len(args) == want))) {
 
-  u_failAt(({ long _t399 = s_concat(({ long _t397 = s_concat(name, (long)(intptr_t)" takes "); long _t398 = i_tostr(want); s_concat(_t397, _t398); }), (long)(intptr_t)" values, got "); long _t400 = i_tostr(l_len(args)); s_concat(_t399, _t400); }), ctx);
+  u_failAt(({ long _t403 = s_concat(({ long _t401 = s_concat(name, (long)(intptr_t)" takes "); long _t402 = i_tostr(want); s_concat(_t401, _t402); }), (long)(intptr_t)" values, got "); long _t404 = i_tostr(l_len(args)); s_concat(_t403, _t404); }), ctx);
   }
 
   if (s_eq(name, (long)(intptr_t)"print")) {
 
-  if (s_eq(u_exprType(l_atc(args, 0L, 6331), ctx), (long)(intptr_t)"Bytes")) {
+  if (s_eq(u_exprType(l_atc(args, 0L, 6340), ctx), (long)(intptr_t)"Bytes")) {
 
   u_failAt((long)(intptr_t)"Bytes cannot be printed; print a part with textAt(i, n) or a number with at(i)", ctx);
   }
 
   u_emitExpr(recv, ctx);
 
-  return s_concat(s_concat((long)(intptr_t)"(", u_emitPrint(l_atc(args, 0L, 6335), ctx)), (long)(intptr_t)", 0L)");
+  return s_concat(s_concat((long)(intptr_t)"(", u_emitPrint(l_atc(args, 0L, 6344), ctx)), (long)(intptr_t)", 0L)");
   }
 
   u_checkMethod(t, name, args, ctx);
@@ -10756,7 +10772,7 @@ long u_emitMethod0(long recv, long name, long args, long ctx) {
 
   if (s_eq(name, (long)(intptr_t)"concat")) {
 
-  r = s_concat(({ long _t412 = s_concat(s_concat((long)(intptr_t)"s_concat(", recvC), (long)(intptr_t)", "); long _t413 = u_emitExpr(l_atc(args, 0L, 6342), ctx); s_concat(_t412, _t413); }), (long)(intptr_t)")");
+  r = s_concat(({ long _t416 = s_concat(s_concat((long)(intptr_t)"s_concat(", recvC), (long)(intptr_t)", "); long _t417 = u_emitExpr(l_atc(args, 0L, 6351), ctx); s_concat(_t416, _t417); }), (long)(intptr_t)")");
   }
 
   if (s_eq(name, (long)(intptr_t)"slice")) {
@@ -10773,40 +10789,40 @@ long u_emitMethod0(long recv, long name, long args, long ctx) {
   cut = (long)(intptr_t)"y_slicec(";
   }
 
-  u_wantType(l_atc(args, 0L, 6352), (long)(intptr_t)"Int", name, ctx);
+  u_wantType(l_atc(args, 0L, 6361), (long)(intptr_t)"Int", name, ctx);
 
-  u_wantType(l_atc(args, 1L, 6353), (long)(intptr_t)"Int", name, ctx);
+  u_wantType(l_atc(args, 1L, 6362), (long)(intptr_t)"Int", name, ctx);
 
-  r = s_concat(s_concat(s_concat(({ long _t425 = s_concat(({ long _t423 = s_concat(s_concat(cut, recvC), (long)(intptr_t)", "); long _t424 = u_emitExpr(l_atc(args, 0L, 6354), ctx); s_concat(_t423, _t424); }), (long)(intptr_t)", "); long _t426 = u_emitExpr(l_atc(args, 1L, 6354), ctx); s_concat(_t425, _t426); }), (long)(intptr_t)", "), ln), (long)(intptr_t)")");
+  r = s_concat(s_concat(s_concat(({ long _t429 = s_concat(({ long _t427 = s_concat(s_concat(cut, recvC), (long)(intptr_t)", "); long _t428 = u_emitExpr(l_atc(args, 0L, 6363), ctx); s_concat(_t427, _t428); }), (long)(intptr_t)", "); long _t430 = u_emitExpr(l_atc(args, 1L, 6363), ctx); s_concat(_t429, _t430); }), (long)(intptr_t)", "), ln), (long)(intptr_t)")");
   }
 
   if (s_eq(name, (long)(intptr_t)"at")) {
 
-  r = s_concat(s_concat(s_concat(({ long _t429 = s_concat(s_concat((long)(intptr_t)"s_atc(", recvC), (long)(intptr_t)", "); long _t430 = u_emitExpr(l_atc(args, 0L, 6357), ctx); s_concat(_t429, _t430); }), (long)(intptr_t)", "), ln), (long)(intptr_t)")");
+  r = s_concat(s_concat(s_concat(({ long _t433 = s_concat(s_concat((long)(intptr_t)"s_atc(", recvC), (long)(intptr_t)", "); long _t434 = u_emitExpr(l_atc(args, 0L, 6366), ctx); s_concat(_t433, _t434); }), (long)(intptr_t)", "), ln), (long)(intptr_t)")");
 
   if (s_eq(t, (long)(intptr_t)"Bytes")) {
 
-  r = s_concat(s_concat(s_concat(({ long _t433 = s_concat(s_concat((long)(intptr_t)"y_atc(", recvC), (long)(intptr_t)", "); long _t434 = u_emitExpr(l_atc(args, 0L, 6359), ctx); s_concat(_t433, _t434); }), (long)(intptr_t)", "), ln), (long)(intptr_t)")");
+  r = s_concat(s_concat(s_concat(({ long _t437 = s_concat(s_concat((long)(intptr_t)"y_atc(", recvC), (long)(intptr_t)", "); long _t438 = u_emitExpr(l_atc(args, 0L, 6368), ctx); s_concat(_t437, _t438); }), (long)(intptr_t)", "), ln), (long)(intptr_t)")");
   }
 
   if (u_isListType(t)) {
 
-  r = s_concat(s_concat(s_concat(({ long _t437 = s_concat(s_concat((long)(intptr_t)"l_atc(", recvC), (long)(intptr_t)", "); long _t438 = u_emitExpr(l_atc(args, 0L, 6362), ctx); s_concat(_t437, _t438); }), (long)(intptr_t)", "), ln), (long)(intptr_t)")");
+  r = s_concat(s_concat(s_concat(({ long _t441 = s_concat(s_concat((long)(intptr_t)"l_atc(", recvC), (long)(intptr_t)", "); long _t442 = u_emitExpr(l_atc(args, 0L, 6371), ctx); s_concat(_t441, _t442); }), (long)(intptr_t)", "), ln), (long)(intptr_t)")");
   }
   }
 
   if (s_eq(name, (long)(intptr_t)"push")) {
 
-  r = s_concat(({ long _t441 = s_concat(s_concat((long)(intptr_t)"l_push(", recvC), (long)(intptr_t)", "); long _t442 = u_emitExpr(l_atc(args, 0L, 6366), ctx); s_concat(_t441, _t442); }), (long)(intptr_t)")");
+  r = s_concat(({ long _t445 = s_concat(s_concat((long)(intptr_t)"l_push(", recvC), (long)(intptr_t)", "); long _t446 = u_emitExpr(l_atc(args, 0L, 6375), ctx); s_concat(_t445, _t446); }), (long)(intptr_t)")");
   }
 
   if ((((s_eq(name, (long)(intptr_t)"run") || s_eq(name, (long)(intptr_t)"status")) || s_eq(name, (long)(intptr_t)"start")) || s_eq(name, (long)(intptr_t)"try"))) {
 
-  u_runCheck(l_atc(args, 0L, 6369), ctx);
+  u_runCheck(l_atc(args, 0L, 6378), ctx);
 
-  u_wantType(l_atc(args, 0L, 6370), (long)(intptr_t)"Str", name, ctx);
+  u_wantType(l_atc(args, 0L, 6379), (long)(intptr_t)"Str", name, ctx);
 
-  u_wantType(l_atc(args, 1L, 6371), (long)(intptr_t)"List[Str]", name, ctx);
+  u_wantType(l_atc(args, 1L, 6380), (long)(intptr_t)"List[Str]", name, ctx);
 
   mid = (long)(intptr_t)", ";
 
@@ -10815,71 +10831,71 @@ long u_emitMethod0(long recv, long name, long args, long ctx) {
   mid = (long)(intptr_t)", 0, ";
   }
 
-  r = s_concat(s_concat(s_concat(({ long _t453 = s_concat(({ long _t451 = s_concat(s_concat((long)(intptr_t)"simpler_", name), (long)(intptr_t)"("); long _t452 = u_emitExpr(l_atc(args, 0L, 6376), ctx); s_concat(_t451, _t452); }), (long)(intptr_t)", "); long _t454 = u_emitExpr(l_atc(args, 1L, 6376), ctx); s_concat(_t453, _t454); }), mid), ln), (long)(intptr_t)")");
+  r = s_concat(s_concat(s_concat(({ long _t457 = s_concat(({ long _t455 = s_concat(s_concat((long)(intptr_t)"simpler_", name), (long)(intptr_t)"("); long _t456 = u_emitExpr(l_atc(args, 0L, 6385), ctx); s_concat(_t455, _t456); }), (long)(intptr_t)", "); long _t458 = u_emitExpr(l_atc(args, 1L, 6385), ctx); s_concat(_t457, _t458); }), mid), ln), (long)(intptr_t)")");
   }
 
   if ((s_eq(name, (long)(intptr_t)"feed") || s_eq(name, (long)(intptr_t)"output"))) {
 
-  u_runCheck(l_atc(args, 0L, 6379), ctx);
+  u_runCheck(l_atc(args, 0L, 6388), ctx);
 
-  u_wantType(l_atc(args, 0L, 6380), (long)(intptr_t)"Str", name, ctx);
+  u_wantType(l_atc(args, 0L, 6389), (long)(intptr_t)"Str", name, ctx);
 
-  u_wantType(l_atc(args, 1L, 6381), (long)(intptr_t)"List[Str]", name, ctx);
+  u_wantType(l_atc(args, 1L, 6390), (long)(intptr_t)"List[Str]", name, ctx);
 
-  u_wantType(l_atc(args, 2L, 6382), (long)(intptr_t)"Str", name, ctx);
+  u_wantType(l_atc(args, 2L, 6391), (long)(intptr_t)"Str", name, ctx);
 
-  r = s_concat(s_concat(s_concat(({ long _t465 = s_concat(({ long _t463 = s_concat(({ long _t461 = s_concat(s_concat((long)(intptr_t)"simpler_", s_replace(name, (long)(intptr_t)"feed", (long)(intptr_t)"run")), (long)(intptr_t)"("); long _t462 = u_emitExpr(l_atc(args, 0L, 6383), ctx); s_concat(_t461, _t462); }), (long)(intptr_t)", "); long _t464 = u_emitExpr(l_atc(args, 1L, 6383), ctx); s_concat(_t463, _t464); }), (long)(intptr_t)", "); long _t466 = u_emitExpr(l_atc(args, 2L, 6383), ctx); s_concat(_t465, _t466); }), (long)(intptr_t)", "), ln), (long)(intptr_t)")");
+  r = s_concat(s_concat(s_concat(({ long _t469 = s_concat(({ long _t467 = s_concat(({ long _t465 = s_concat(s_concat((long)(intptr_t)"simpler_", s_replace(name, (long)(intptr_t)"feed", (long)(intptr_t)"run")), (long)(intptr_t)"("); long _t466 = u_emitExpr(l_atc(args, 0L, 6392), ctx); s_concat(_t465, _t466); }), (long)(intptr_t)", "); long _t468 = u_emitExpr(l_atc(args, 1L, 6392), ctx); s_concat(_t467, _t468); }), (long)(intptr_t)", "); long _t470 = u_emitExpr(l_atc(args, 2L, 6392), ctx); s_concat(_t469, _t470); }), (long)(intptr_t)", "), ln), (long)(intptr_t)")");
   }
 
   if (s_eq(name, (long)(intptr_t)"reach")) {
 
-  u_fetchCheck(l_atc(args, 0L, 6386), ctx);
+  u_fetchCheck(l_atc(args, 0L, 6395), ctx);
 
-  u_wantType(l_atc(args, 0L, 6387), (long)(intptr_t)"Str", name, ctx);
+  u_wantType(l_atc(args, 0L, 6396), (long)(intptr_t)"Str", name, ctx);
 
-  r = s_concat(s_concat(s_concat(s_concat((long)(intptr_t)"simpler_reach(", u_emitExpr(l_atc(args, 0L, 6388), ctx)), (long)(intptr_t)", "), ln), (long)(intptr_t)")");
+  r = s_concat(s_concat(s_concat(s_concat((long)(intptr_t)"simpler_reach(", u_emitExpr(l_atc(args, 0L, 6397), ctx)), (long)(intptr_t)", "), ln), (long)(intptr_t)")");
   }
 
   if (s_eq(name, (long)(intptr_t)"send")) {
 
-  u_mailCheck(l_atc(args, 0L, 6391), ctx);
+  u_mailCheck(l_atc(args, 0L, 6400), ctx);
 
-  u_wantType(l_atc(args, 0L, 6392), (long)(intptr_t)"Str", name, ctx);
+  u_wantType(l_atc(args, 0L, 6401), (long)(intptr_t)"Str", name, ctx);
 
-  u_wantType(l_atc(args, 1L, 6393), (long)(intptr_t)"Str", name, ctx);
+  u_wantType(l_atc(args, 1L, 6402), (long)(intptr_t)"Str", name, ctx);
 
-  u_wantType(l_atc(args, 2L, 6394), (long)(intptr_t)"Str", name, ctx);
+  u_wantType(l_atc(args, 2L, 6403), (long)(intptr_t)"Str", name, ctx);
 
-  r = s_concat(s_concat(s_concat(({ long _t479 = s_concat(({ long _t477 = s_concat(s_concat((long)(intptr_t)"simpler_send(", u_emitExpr(l_atc(args, 0L, 6395), ctx)), (long)(intptr_t)", "); long _t478 = u_emitExpr(l_atc(args, 1L, 6395), ctx); s_concat(_t477, _t478); }), (long)(intptr_t)", "); long _t480 = u_emitExpr(l_atc(args, 2L, 6395), ctx); s_concat(_t479, _t480); }), (long)(intptr_t)", "), ln), (long)(intptr_t)")");
+  r = s_concat(s_concat(s_concat(({ long _t483 = s_concat(({ long _t481 = s_concat(s_concat((long)(intptr_t)"simpler_send(", u_emitExpr(l_atc(args, 0L, 6404), ctx)), (long)(intptr_t)", "); long _t482 = u_emitExpr(l_atc(args, 1L, 6404), ctx); s_concat(_t481, _t482); }), (long)(intptr_t)", "); long _t484 = u_emitExpr(l_atc(args, 2L, 6404), ctx); s_concat(_t483, _t484); }), (long)(intptr_t)", "), ln), (long)(intptr_t)")");
   }
 
   if (s_eq(name, (long)(intptr_t)"fetch")) {
 
-  u_fetchCheck(l_atc(args, 0L, 6398), ctx);
+  u_fetchCheck(l_atc(args, 0L, 6407), ctx);
 
-  u_wantType(l_atc(args, 0L, 6399), (long)(intptr_t)"Str", name, ctx);
+  u_wantType(l_atc(args, 0L, 6408), (long)(intptr_t)"Str", name, ctx);
 
-  r = s_concat(s_concat(s_concat(s_concat((long)(intptr_t)"simpler_fetch(", u_emitExpr(l_atc(args, 0L, 6400), ctx)), (long)(intptr_t)", 0, 0, "), ln), (long)(intptr_t)")");
+  r = s_concat(s_concat(s_concat(s_concat((long)(intptr_t)"simpler_fetch(", u_emitExpr(l_atc(args, 0L, 6409), ctx)), (long)(intptr_t)", 0, 0, "), ln), (long)(intptr_t)")");
   }
 
   if (s_eq(name, (long)(intptr_t)"post")) {
 
-  u_fetchCheck(l_atc(args, 0L, 6403), ctx);
+  u_fetchCheck(l_atc(args, 0L, 6412), ctx);
 
-  u_wantType(l_atc(args, 0L, 6404), (long)(intptr_t)"Str", name, ctx);
+  u_wantType(l_atc(args, 0L, 6413), (long)(intptr_t)"Str", name, ctx);
 
-  u_wantType(l_atc(args, 1L, 6405), (long)(intptr_t)"Str", name, ctx);
+  u_wantType(l_atc(args, 1L, 6414), (long)(intptr_t)"Str", name, ctx);
 
-  r = s_concat(s_concat(s_concat(({ long _t490 = s_concat(s_concat((long)(intptr_t)"simpler_fetch(", u_emitExpr(l_atc(args, 0L, 6406), ctx)), (long)(intptr_t)", "); long _t491 = u_emitExpr(l_atc(args, 1L, 6406), ctx); s_concat(_t490, _t491); }), (long)(intptr_t)", 1, "), ln), (long)(intptr_t)")");
+  r = s_concat(s_concat(s_concat(({ long _t494 = s_concat(s_concat((long)(intptr_t)"simpler_fetch(", u_emitExpr(l_atc(args, 0L, 6415), ctx)), (long)(intptr_t)", "); long _t495 = u_emitExpr(l_atc(args, 1L, 6415), ctx); s_concat(_t494, _t495); }), (long)(intptr_t)", 1, "), ln), (long)(intptr_t)")");
   }
 
   if (s_eq(name, (long)(intptr_t)"request")) {
 
-  u_listenCheck(l_atc(args, 0L, 6409), ctx);
+  u_listenCheck(l_atc(args, 0L, 6418), ctx);
 
-  u_wantType(l_atc(args, 0L, 6410), (long)(intptr_t)"Int", name, ctx);
+  u_wantType(l_atc(args, 0L, 6419), (long)(intptr_t)"Int", name, ctx);
 
-  r = s_concat(s_concat(s_concat(s_concat((long)(intptr_t)"simpler_request(", u_emitExpr(l_atc(args, 0L, 6411), ctx)), (long)(intptr_t)", "), ln), (long)(intptr_t)")");
+  r = s_concat(s_concat(s_concat(s_concat((long)(intptr_t)"simpler_request(", u_emitExpr(l_atc(args, 0L, 6420), ctx)), (long)(intptr_t)", "), ln), (long)(intptr_t)")");
   }
 
   if (s_eq(name, (long)(intptr_t)"parallel")) {
@@ -10889,144 +10905,151 @@ long u_emitMethod0(long recv, long name, long args, long ctx) {
 
   if (s_eq(name, (long)(intptr_t)"drive")) {
 
-  u_runCheck(l_atc(args, 0L, 6417), ctx);
+  u_runCheck(l_atc(args, 0L, 6426), ctx);
 
-  u_wantType(l_atc(args, 0L, 6418), (long)(intptr_t)"Str", name, ctx);
+  u_wantType(l_atc(args, 0L, 6427), (long)(intptr_t)"Str", name, ctx);
 
-  u_wantType(l_atc(args, 1L, 6419), (long)(intptr_t)"List[Str]", name, ctx);
+  u_wantType(l_atc(args, 1L, 6428), (long)(intptr_t)"List[Str]", name, ctx);
 
-  r = s_concat(s_concat(s_concat(({ long _t503 = s_concat(s_concat((long)(intptr_t)"simpler_drive(", u_emitExpr(l_atc(args, 0L, 6420), ctx)), (long)(intptr_t)", "); long _t504 = u_emitExpr(l_atc(args, 1L, 6420), ctx); s_concat(_t503, _t504); }), (long)(intptr_t)", "), ln), (long)(intptr_t)")");
+  r = s_concat(s_concat(s_concat(({ long _t507 = s_concat(s_concat((long)(intptr_t)"simpler_drive(", u_emitExpr(l_atc(args, 0L, 6429), ctx)), (long)(intptr_t)", "); long _t508 = u_emitExpr(l_atc(args, 1L, 6429), ctx); s_concat(_t507, _t508); }), (long)(intptr_t)", "), ln), (long)(intptr_t)")");
   }
 
   if (s_eq(name, (long)(intptr_t)"press")) {
 
-  u_wantType(l_atc(args, 0L, 6423), (long)(intptr_t)"Int", name, ctx);
+  u_wantType(l_atc(args, 0L, 6432), (long)(intptr_t)"Int", name, ctx);
 
-  u_wantType(l_atc(args, 1L, 6424), (long)(intptr_t)"Str", name, ctx);
+  u_wantType(l_atc(args, 1L, 6433), (long)(intptr_t)"Str", name, ctx);
 
-  r = s_concat(s_concat(s_concat(({ long _t509 = s_concat(s_concat((long)(intptr_t)"simpler_press(", u_emitExpr(l_atc(args, 0L, 6425), ctx)), (long)(intptr_t)", "); long _t510 = u_emitExpr(l_atc(args, 1L, 6425), ctx); s_concat(_t509, _t510); }), (long)(intptr_t)", "), ln), (long)(intptr_t)")");
+  r = s_concat(s_concat(s_concat(({ long _t513 = s_concat(s_concat((long)(intptr_t)"simpler_press(", u_emitExpr(l_atc(args, 0L, 6434), ctx)), (long)(intptr_t)", "); long _t514 = u_emitExpr(l_atc(args, 1L, 6434), ctx); s_concat(_t513, _t514); }), (long)(intptr_t)", "), ln), (long)(intptr_t)")");
   }
 
   if (s_eq(name, (long)(intptr_t)"shown")) {
 
-  u_wantType(l_atc(args, 0L, 6428), (long)(intptr_t)"Int", name, ctx);
+  u_wantType(l_atc(args, 0L, 6437), (long)(intptr_t)"Int", name, ctx);
 
-  u_wantType(l_atc(args, 1L, 6429), (long)(intptr_t)"Int", name, ctx);
+  u_wantType(l_atc(args, 1L, 6438), (long)(intptr_t)"Int", name, ctx);
 
-  r = s_concat(s_concat(s_concat(({ long _t515 = s_concat(s_concat((long)(intptr_t)"simpler_shown(", u_emitExpr(l_atc(args, 0L, 6430), ctx)), (long)(intptr_t)", "); long _t516 = u_emitExpr(l_atc(args, 1L, 6430), ctx); s_concat(_t515, _t516); }), (long)(intptr_t)", "), ln), (long)(intptr_t)")");
+  r = s_concat(s_concat(s_concat(({ long _t519 = s_concat(s_concat((long)(intptr_t)"simpler_shown(", u_emitExpr(l_atc(args, 0L, 6439), ctx)), (long)(intptr_t)", "); long _t520 = u_emitExpr(l_atc(args, 1L, 6439), ctx); s_concat(_t519, _t520); }), (long)(intptr_t)", "), ln), (long)(intptr_t)")");
   }
 
   if (s_eq(name, (long)(intptr_t)"end")) {
 
-  u_wantType(l_atc(args, 0L, 6433), (long)(intptr_t)"Int", name, ctx);
+  u_wantType(l_atc(args, 0L, 6442), (long)(intptr_t)"Int", name, ctx);
 
-  r = s_concat(s_concat(s_concat(s_concat((long)(intptr_t)"simpler_end(", u_emitExpr(l_atc(args, 0L, 6434), ctx)), (long)(intptr_t)", "), ln), (long)(intptr_t)")");
+  r = s_concat(s_concat(s_concat(s_concat((long)(intptr_t)"simpler_end(", u_emitExpr(l_atc(args, 0L, 6443), ctx)), (long)(intptr_t)", "), ln), (long)(intptr_t)")");
   }
 
   if (s_eq(name, (long)(intptr_t)"reply")) {
-
-  u_wantType(l_atc(args, 0L, 6437), (long)(intptr_t)"Int", name, ctx);
-
-  u_wantType(l_atc(args, 1L, 6438), (long)(intptr_t)"Str", name, ctx);
-
-  r = s_concat(s_concat(s_concat(({ long _t524 = s_concat(s_concat((long)(intptr_t)"simpler_reply(", u_emitExpr(l_atc(args, 0L, 6439), ctx)), (long)(intptr_t)", "); long _t525 = u_emitExpr(l_atc(args, 1L, 6439), ctx); s_concat(_t524, _t525); }), (long)(intptr_t)", "), ln), (long)(intptr_t)")");
-  }
-
-  if (s_eq(name, (long)(intptr_t)"date")) {
-
-  u_wantType(l_atc(args, 0L, 6442), (long)(intptr_t)"Int", name, ctx);
-
-  r = s_concat(s_concat((long)(intptr_t)"simpler_date(", u_emitExpr(l_atc(args, 0L, 6443), ctx)), (long)(intptr_t)")");
-  }
-
-  if (s_eq(name, (long)(intptr_t)"dateAs")) {
 
   u_wantType(l_atc(args, 0L, 6446), (long)(intptr_t)"Int", name, ctx);
 
   u_wantType(l_atc(args, 1L, 6447), (long)(intptr_t)"Str", name, ctx);
 
-  r = s_concat(({ long _t533 = s_concat(s_concat((long)(intptr_t)"simpler_stamp(", u_emitExpr(l_atc(args, 0L, 6448), ctx)), (long)(intptr_t)", "); long _t534 = u_emitExpr(l_atc(args, 1L, 6448), ctx); s_concat(_t533, _t534); }), (long)(intptr_t)")");
+  r = s_concat(s_concat(s_concat(({ long _t528 = s_concat(s_concat((long)(intptr_t)"simpler_reply(", u_emitExpr(l_atc(args, 0L, 6448), ctx)), (long)(intptr_t)", "); long _t529 = u_emitExpr(l_atc(args, 1L, 6448), ctx); s_concat(_t528, _t529); }), (long)(intptr_t)", "), ln), (long)(intptr_t)")");
+  }
+
+  if (s_eq(name, (long)(intptr_t)"date")) {
+
+  u_wantType(l_atc(args, 0L, 6451), (long)(intptr_t)"Int", name, ctx);
+
+  r = s_concat(s_concat((long)(intptr_t)"simpler_date(", u_emitExpr(l_atc(args, 0L, 6452), ctx)), (long)(intptr_t)")");
+  }
+
+  if (s_eq(name, (long)(intptr_t)"dateAs")) {
+
+  u_wantType(l_atc(args, 0L, 6455), (long)(intptr_t)"Int", name, ctx);
+
+  u_wantType(l_atc(args, 1L, 6456), (long)(intptr_t)"Str", name, ctx);
+
+  r = s_concat(({ long _t537 = s_concat(s_concat((long)(intptr_t)"simpler_stamp(", u_emitExpr(l_atc(args, 0L, 6457), ctx)), (long)(intptr_t)", "); long _t538 = u_emitExpr(l_atc(args, 1L, 6457), ctx); s_concat(_t537, _t538); }), (long)(intptr_t)")");
   }
 
   if (s_eq(name, (long)(intptr_t)"sleep")) {
 
-  u_wantType(l_atc(args, 0L, 6451), (long)(intptr_t)"Int", name, ctx);
+  u_wantType(l_atc(args, 0L, 6460), (long)(intptr_t)"Int", name, ctx);
 
-  r = s_concat(s_concat((long)(intptr_t)"simpler_sleep(", u_emitExpr(l_atc(args, 0L, 6452), ctx)), (long)(intptr_t)")");
+  r = s_concat(s_concat((long)(intptr_t)"simpler_sleep(", u_emitExpr(l_atc(args, 0L, 6461), ctx)), (long)(intptr_t)")");
   }
 
   if (s_eq(name, (long)(intptr_t)"wait")) {
 
-  ({ long _t540 = l_atc(args, 0L, 6455); long _t541 = ((R_Sigs*)(intptr_t)((R_Ctx*)(intptr_t)ctx)->sigs)->reads; u_mayCheck(_t540, _t541, (long)(intptr_t)"read", (long)(intptr_t)"reads", ctx); });
+  ({ long _t544 = l_atc(args, 0L, 6464); long _t545 = ((R_Sigs*)(intptr_t)((R_Ctx*)(intptr_t)ctx)->sigs)->reads; u_mayCheck(_t544, _t545, (long)(intptr_t)"read", (long)(intptr_t)"reads", ctx); });
 
-  r = s_concat(s_concat(s_concat(s_concat(s_concat(s_concat((long)(intptr_t)"simpler_wait(simpler_may(", u_emitExpr(l_atc(args, 0L, 6456), ctx)), (long)(intptr_t)", simpler_rd, "), ln), (long)(intptr_t)", \"read\"), "), ln), (long)(intptr_t)")");
+  r = s_concat(s_concat(s_concat(s_concat(s_concat(s_concat((long)(intptr_t)"simpler_wait(simpler_may(", u_emitExpr(l_atc(args, 0L, 6465), ctx)), (long)(intptr_t)", simpler_rd, "), ln), (long)(intptr_t)", \"read\"), "), ln), (long)(intptr_t)")");
   }
 
   if (s_eq(name, (long)(intptr_t)"secsOf")) {
 
-  u_wantType(l_atc(args, 0L, 6459), (long)(intptr_t)"Str", name, ctx);
+  u_wantType(l_atc(args, 0L, 6468), (long)(intptr_t)"Str", name, ctx);
 
-  r = s_concat(s_concat((long)(intptr_t)"simpler_secs(", u_emitExpr(l_atc(args, 0L, 6460), ctx)), (long)(intptr_t)")");
+  r = s_concat(s_concat((long)(intptr_t)"simpler_secs(", u_emitExpr(l_atc(args, 0L, 6469), ctx)), (long)(intptr_t)")");
   }
 
   if (s_eq(name, (long)(intptr_t)"error")) {
 
-  u_wantType(l_atc(args, 0L, 6463), (long)(intptr_t)"Str", name, ctx);
+  u_wantType(l_atc(args, 0L, 6472), (long)(intptr_t)"Str", name, ctx);
 
-  r = s_concat(s_concat((long)(intptr_t)"(fflush(stdout), simpler_puts((const char*)(intptr_t)", u_emitExpr(l_atc(args, 0L, 6464), ctx)), (long)(intptr_t)", stderr), fputc(10, stderr), 0L)");
+  r = s_concat(s_concat((long)(intptr_t)"(fflush(stdout), simpler_puts((const char*)(intptr_t)", u_emitExpr(l_atc(args, 0L, 6473), ctx)), (long)(intptr_t)", stderr), fputc(10, stderr), 0L)");
   }
 
   if (s_eq(name, (long)(intptr_t)"part")) {
 
-  u_wantType(l_atc(args, 0L, 6467), (long)(intptr_t)"Str", name, ctx);
+  u_wantType(l_atc(args, 0L, 6476), (long)(intptr_t)"Str", name, ctx);
 
-  r = s_concat(s_concat((long)(intptr_t)"(simpler_puts((const char*)(intptr_t)", u_emitExpr(l_atc(args, 0L, 6468), ctx)), (long)(intptr_t)", stdout), 0L)");
+  r = s_concat(s_concat((long)(intptr_t)"(simpler_puts((const char*)(intptr_t)", u_emitExpr(l_atc(args, 0L, 6477), ctx)), (long)(intptr_t)", stdout), 0L)");
   }
 
   if (s_eq(name, (long)(intptr_t)"fetchWith")) {
 
-  u_fetchCheck(l_atc(args, 0L, 6471), ctx);
+  u_fetchCheck(l_atc(args, 0L, 6480), ctx);
 
-  u_wantType(l_atc(args, 0L, 6472), (long)(intptr_t)"Str", name, ctx);
+  u_wantType(l_atc(args, 0L, 6481), (long)(intptr_t)"Str", name, ctx);
 
-  u_wantType(l_atc(args, 1L, 6473), (long)(intptr_t)"List[Str]", name, ctx);
+  u_wantType(l_atc(args, 1L, 6482), (long)(intptr_t)"List[Str]", name, ctx);
 
-  r = s_concat(s_concat(s_concat(({ long _t557 = s_concat(s_concat((long)(intptr_t)"simpler_fetchwith(", u_emitExpr(l_atc(args, 0L, 6474), ctx)), (long)(intptr_t)", "); long _t558 = u_emitExpr(l_atc(args, 1L, 6474), ctx); s_concat(_t557, _t558); }), (long)(intptr_t)", "), ln), (long)(intptr_t)")");
+  r = s_concat(s_concat(s_concat(({ long _t561 = s_concat(s_concat((long)(intptr_t)"simpler_fetchwith(", u_emitExpr(l_atc(args, 0L, 6483), ctx)), (long)(intptr_t)", "); long _t562 = u_emitExpr(l_atc(args, 1L, 6483), ctx); s_concat(_t561, _t562); }), (long)(intptr_t)", "), ln), (long)(intptr_t)")");
   }
 
   if (s_eq(name, (long)(intptr_t)"var")) {
 
-  u_wantType(l_atc(args, 0L, 6477), (long)(intptr_t)"Str", name, ctx);
+  u_wantType(l_atc(args, 0L, 6486), (long)(intptr_t)"Str", name, ctx);
 
-  r = s_concat(s_concat((long)(intptr_t)"simpler_env(", u_emitExpr(l_atc(args, 0L, 6478), ctx)), (long)(intptr_t)")");
+  r = s_concat(s_concat((long)(intptr_t)"simpler_env(", u_emitExpr(l_atc(args, 0L, 6487), ctx)), (long)(intptr_t)")");
   }
 
   if (s_eq(name, (long)(intptr_t)"setVar")) {
 
-  u_wantType(l_atc(args, 0L, 6481), (long)(intptr_t)"Str", name, ctx);
+  u_wantType(l_atc(args, 0L, 6490), (long)(intptr_t)"Str", name, ctx);
 
-  u_wantType(l_atc(args, 1L, 6482), (long)(intptr_t)"Str", name, ctx);
+  u_wantType(l_atc(args, 1L, 6491), (long)(intptr_t)"Str", name, ctx);
 
-  r = s_concat(({ long _t566 = s_concat(s_concat((long)(intptr_t)"simpler_setenv(", u_emitExpr(l_atc(args, 0L, 6483), ctx)), (long)(intptr_t)", "); long _t567 = u_emitExpr(l_atc(args, 1L, 6483), ctx); s_concat(_t566, _t567); }), (long)(intptr_t)")");
+  r = s_concat(({ long _t570 = s_concat(s_concat((long)(intptr_t)"simpler_setenv(", u_emitExpr(l_atc(args, 0L, 6492), ctx)), (long)(intptr_t)", "); long _t571 = u_emitExpr(l_atc(args, 1L, 6492), ctx); s_concat(_t570, _t571); }), (long)(intptr_t)")");
   }
 
   if (s_eq(name, (long)(intptr_t)"read")) {
 
-  ({ long _t570 = l_atc(args, 0L, 6486); long _t571 = ((R_Sigs*)(intptr_t)((R_Ctx*)(intptr_t)ctx)->sigs)->reads; u_mayCheck(_t570, _t571, (long)(intptr_t)"read", (long)(intptr_t)"reads", ctx); });
+  ({ long _t574 = l_atc(args, 0L, 6495); long _t575 = ((R_Sigs*)(intptr_t)((R_Ctx*)(intptr_t)ctx)->sigs)->reads; u_mayCheck(_t574, _t575, (long)(intptr_t)"read", (long)(intptr_t)"reads", ctx); });
 
-  r = s_concat(s_concat(s_concat(s_concat((long)(intptr_t)"(long)(intptr_t)simpler_read((const char*)(intptr_t)simpler_may(", u_emitExpr(l_atc(args, 0L, 6487), ctx)), (long)(intptr_t)", simpler_rd, "), ln), (long)(intptr_t)", \"read\"))");
+  r = s_concat(s_concat(s_concat(s_concat((long)(intptr_t)"(long)(intptr_t)simpler_read((const char*)(intptr_t)simpler_may(", u_emitExpr(l_atc(args, 0L, 6496), ctx)), (long)(intptr_t)", simpler_rd, "), ln), (long)(intptr_t)", \"read\"))");
   }
 
   if (s_eq(name, (long)(intptr_t)"readBytes")) {
 
-  ({ long _t575 = l_atc(args, 0L, 6490); long _t576 = ((R_Sigs*)(intptr_t)((R_Ctx*)(intptr_t)ctx)->sigs)->reads; u_mayCheck(_t575, _t576, (long)(intptr_t)"read", (long)(intptr_t)"reads", ctx); });
+  ({ long _t579 = l_atc(args, 0L, 6499); long _t580 = ((R_Sigs*)(intptr_t)((R_Ctx*)(intptr_t)ctx)->sigs)->reads; u_mayCheck(_t579, _t580, (long)(intptr_t)"read", (long)(intptr_t)"reads", ctx); });
 
-  r = s_concat(s_concat(s_concat(s_concat((long)(intptr_t)"simpler_readbytes((const char*)(intptr_t)simpler_may(", u_emitExpr(l_atc(args, 0L, 6491), ctx)), (long)(intptr_t)", simpler_rd, "), ln), (long)(intptr_t)", \"read\"))");
+  r = s_concat(s_concat(s_concat(s_concat((long)(intptr_t)"simpler_readbytes((const char*)(intptr_t)simpler_may(", u_emitExpr(l_atc(args, 0L, 6500), ctx)), (long)(intptr_t)", simpler_rd, "), ln), (long)(intptr_t)", \"read\"))");
+  }
+
+  if (s_eq(name, (long)(intptr_t)"readBytesAt")) {
+
+  ({ long _t584 = l_atc(args, 0L, 6503); long _t585 = ((R_Sigs*)(intptr_t)((R_Ctx*)(intptr_t)ctx)->sigs)->reads; u_mayCheck(_t584, _t585, (long)(intptr_t)"read", (long)(intptr_t)"reads", ctx); });
+
+  r = s_concat(({ long _t589 = s_concat(({ long _t587 = s_concat(s_concat(s_concat(s_concat((long)(intptr_t)"simpler_readbytesat((const char*)(intptr_t)simpler_may(", u_emitExpr(l_atc(args, 0L, 6504), ctx)), (long)(intptr_t)", simpler_rd, "), ln), (long)(intptr_t)", \"read\"), "); long _t588 = u_emitExpr(l_atc(args, 1L, 6504), ctx); s_concat(_t587, _t588); }), (long)(intptr_t)", "); long _t590 = u_emitExpr(l_atc(args, 2L, 6504), ctx); s_concat(_t589, _t590); }), (long)(intptr_t)")");
   }
 
   if ((s_eq(name, (long)(intptr_t)"writeBytes") || s_eq(name, (long)(intptr_t)"appendBytes"))) {
 
-  ({ long _t580 = l_atc(args, 0L, 6494); long _t581 = ((R_Sigs*)(intptr_t)((R_Ctx*)(intptr_t)ctx)->sigs)->writes; u_mayCheck(_t580, _t581, (long)(intptr_t)"write", (long)(intptr_t)"writes", ctx); });
+  ({ long _t593 = l_atc(args, 0L, 6507); long _t594 = ((R_Sigs*)(intptr_t)((R_Ctx*)(intptr_t)ctx)->sigs)->writes; u_mayCheck(_t593, _t594, (long)(intptr_t)"write", (long)(intptr_t)"writes", ctx); });
 
   mode = (long)(intptr_t)"\"wb\"";
 
@@ -11035,45 +11058,45 @@ long u_emitMethod0(long recv, long name, long args, long ctx) {
   mode = (long)(intptr_t)"\"ab\"";
   }
 
-  path = s_concat(s_concat(s_concat(s_concat((long)(intptr_t)"simpler_may(", u_emitExpr(l_atc(args, 0L, 6499), ctx)), (long)(intptr_t)", simpler_wr, "), ln), (long)(intptr_t)", \"write\")");
+  path = s_concat(s_concat(s_concat(s_concat((long)(intptr_t)"simpler_may(", u_emitExpr(l_atc(args, 0L, 6512), ctx)), (long)(intptr_t)", simpler_wr, "), ln), (long)(intptr_t)", \"write\")");
 
-  if (s_eq(u_exprType(l_atc(args, 1L, 6500), ctx), (long)(intptr_t)"Bytes")) {
+  if (s_eq(u_exprType(l_atc(args, 1L, 6513), ctx), (long)(intptr_t)"Bytes")) {
 
-  r = s_concat(s_concat(s_concat(({ long _t588 = s_concat(s_concat((long)(intptr_t)"simpler_writey(", path), (long)(intptr_t)", "); long _t589 = u_emitExpr(l_atc(args, 1L, 6501), ctx); s_concat(_t588, _t589); }), (long)(intptr_t)", "), mode), (long)(intptr_t)")");
+  r = s_concat(s_concat(s_concat(({ long _t601 = s_concat(s_concat((long)(intptr_t)"simpler_writey(", path), (long)(intptr_t)", "); long _t602 = u_emitExpr(l_atc(args, 1L, 6514), ctx); s_concat(_t601, _t602); }), (long)(intptr_t)", "), mode), (long)(intptr_t)")");
   } else {
 
-  r = s_concat(s_concat(s_concat(s_concat(s_concat(({ long _t591 = s_concat(s_concat((long)(intptr_t)"simpler_writebytes(", path), (long)(intptr_t)", "); long _t592 = u_emitExpr(l_atc(args, 1L, 6503), ctx); s_concat(_t591, _t592); }), (long)(intptr_t)", "), ln), (long)(intptr_t)", "), mode), (long)(intptr_t)")");
+  r = s_concat(s_concat(s_concat(s_concat(s_concat(({ long _t604 = s_concat(s_concat((long)(intptr_t)"simpler_writebytes(", path), (long)(intptr_t)", "); long _t605 = u_emitExpr(l_atc(args, 1L, 6516), ctx); s_concat(_t604, _t605); }), (long)(intptr_t)", "), ln), (long)(intptr_t)", "), mode), (long)(intptr_t)")");
   }
   }
 
   if (s_eq(name, (long)(intptr_t)"findByte")) {
 
-  r = s_concat(({ long _t597 = s_concat(({ long _t595 = s_concat(s_concat((long)(intptr_t)"y_find(", recvC), (long)(intptr_t)", "); long _t596 = u_emitExpr(l_atc(args, 0L, 6507), ctx); s_concat(_t595, _t596); }), (long)(intptr_t)", "); long _t598 = u_emitExpr(l_atc(args, 1L, 6507), ctx); s_concat(_t597, _t598); }), (long)(intptr_t)")");
+  r = s_concat(({ long _t610 = s_concat(({ long _t608 = s_concat(s_concat((long)(intptr_t)"y_find(", recvC), (long)(intptr_t)", "); long _t609 = u_emitExpr(l_atc(args, 0L, 6520), ctx); s_concat(_t608, _t609); }), (long)(intptr_t)", "); long _t611 = u_emitExpr(l_atc(args, 1L, 6520), ctx); s_concat(_t610, _t611); }), (long)(intptr_t)")");
   }
 
   if (s_eq(name, (long)(intptr_t)"textAt")) {
 
-  r = s_concat(s_concat(s_concat(({ long _t603 = s_concat(({ long _t601 = s_concat(s_concat((long)(intptr_t)"b_text(", recvC), (long)(intptr_t)", "); long _t602 = u_emitExpr(l_atc(args, 0L, 6510), ctx); s_concat(_t601, _t602); }), (long)(intptr_t)", "); long _t604 = u_emitExpr(l_atc(args, 1L, 6510), ctx); s_concat(_t603, _t604); }), (long)(intptr_t)", "), ln), (long)(intptr_t)")");
+  r = s_concat(s_concat(s_concat(({ long _t616 = s_concat(({ long _t614 = s_concat(s_concat((long)(intptr_t)"b_text(", recvC), (long)(intptr_t)", "); long _t615 = u_emitExpr(l_atc(args, 0L, 6523), ctx); s_concat(_t614, _t615); }), (long)(intptr_t)", "); long _t617 = u_emitExpr(l_atc(args, 1L, 6523), ctx); s_concat(_t616, _t617); }), (long)(intptr_t)", "), ln), (long)(intptr_t)")");
 
   if (s_eq(t, (long)(intptr_t)"Bytes")) {
 
-  r = s_concat(s_concat(s_concat(({ long _t609 = s_concat(({ long _t607 = s_concat(s_concat((long)(intptr_t)"y_text(", recvC), (long)(intptr_t)", "); long _t608 = u_emitExpr(l_atc(args, 0L, 6512), ctx); s_concat(_t607, _t608); }), (long)(intptr_t)", "); long _t610 = u_emitExpr(l_atc(args, 1L, 6512), ctx); s_concat(_t609, _t610); }), (long)(intptr_t)", "), ln), (long)(intptr_t)")");
+  r = s_concat(s_concat(s_concat(({ long _t622 = s_concat(({ long _t620 = s_concat(s_concat((long)(intptr_t)"y_text(", recvC), (long)(intptr_t)", "); long _t621 = u_emitExpr(l_atc(args, 0L, 6525), ctx); s_concat(_t620, _t621); }), (long)(intptr_t)", "); long _t623 = u_emitExpr(l_atc(args, 1L, 6525), ctx); s_concat(_t622, _t623); }), (long)(intptr_t)", "), ln), (long)(intptr_t)")");
   }
   }
 
   if (s_eq(name, (long)(intptr_t)"intAt")) {
 
-  r = s_concat(s_concat(s_concat(({ long _t615 = s_concat(({ long _t613 = s_concat(s_concat((long)(intptr_t)"b_int(", recvC), (long)(intptr_t)", "); long _t614 = u_emitExpr(l_atc(args, 0L, 6516), ctx); s_concat(_t613, _t614); }), (long)(intptr_t)", "); long _t616 = u_emitExpr(l_atc(args, 1L, 6516), ctx); s_concat(_t615, _t616); }), (long)(intptr_t)", "), ln), (long)(intptr_t)")");
+  r = s_concat(s_concat(s_concat(({ long _t628 = s_concat(({ long _t626 = s_concat(s_concat((long)(intptr_t)"b_int(", recvC), (long)(intptr_t)", "); long _t627 = u_emitExpr(l_atc(args, 0L, 6529), ctx); s_concat(_t626, _t627); }), (long)(intptr_t)", "); long _t629 = u_emitExpr(l_atc(args, 1L, 6529), ctx); s_concat(_t628, _t629); }), (long)(intptr_t)", "), ln), (long)(intptr_t)")");
 
   if (s_eq(t, (long)(intptr_t)"Bytes")) {
 
-  r = s_concat(s_concat(s_concat(({ long _t621 = s_concat(({ long _t619 = s_concat(s_concat((long)(intptr_t)"y_int(", recvC), (long)(intptr_t)", "); long _t620 = u_emitExpr(l_atc(args, 0L, 6518), ctx); s_concat(_t619, _t620); }), (long)(intptr_t)", "); long _t622 = u_emitExpr(l_atc(args, 1L, 6518), ctx); s_concat(_t621, _t622); }), (long)(intptr_t)", "), ln), (long)(intptr_t)")");
+  r = s_concat(s_concat(s_concat(({ long _t634 = s_concat(({ long _t632 = s_concat(s_concat((long)(intptr_t)"y_int(", recvC), (long)(intptr_t)", "); long _t633 = u_emitExpr(l_atc(args, 0L, 6531), ctx); s_concat(_t632, _t633); }), (long)(intptr_t)", "); long _t635 = u_emitExpr(l_atc(args, 1L, 6531), ctx); s_concat(_t634, _t635); }), (long)(intptr_t)", "), ln), (long)(intptr_t)")");
   }
   }
 
   if ((((s_eq(name, (long)(intptr_t)"atan2") || s_eq(name, (long)(intptr_t)"pow")) || s_eq(name, (long)(intptr_t)"atan2_c")) || s_eq(name, (long)(intptr_t)"pow_c"))) {
 
-  if (((!s_eq(t, (long)(intptr_t)"Float")) || (!s_eq(u_exprType(l_atc(args, 0L, 6522), ctx), (long)(intptr_t)"Float")))) {
+  if (((!s_eq(t, (long)(intptr_t)"Float")) || (!s_eq(u_exprType(l_atc(args, 0L, 6535), ctx), (long)(intptr_t)"Float")))) {
 
   u_failAt((long)(intptr_t)"atan2 and pow work on two Float numbers: y.atan2(x), x.pow(y)", ctx);
   }
@@ -11085,150 +11108,150 @@ long u_emitMethod0(long recv, long name, long args, long ctx) {
   cf = (long)(intptr_t)"atan2";
   }
 
-  r = s_concat(({ long _t630 = s_concat(s_concat(s_concat(s_concat((long)(intptr_t)"d2l(", cf), (long)(intptr_t)"(l2d("), recvC), (long)(intptr_t)"), l2d("); long _t631 = u_emitExpr(l_atc(args, 0L, 6529), ctx); s_concat(_t630, _t631); }), (long)(intptr_t)")))");
+  r = s_concat(({ long _t643 = s_concat(s_concat(s_concat(s_concat((long)(intptr_t)"d2l(", cf), (long)(intptr_t)"(l2d("), recvC), (long)(intptr_t)"), l2d("); long _t644 = u_emitExpr(l_atc(args, 0L, 6542), ctx); s_concat(_t643, _t644); }), (long)(intptr_t)")))");
   }
 
   if (s_eq(name, (long)(intptr_t)"floatAt")) {
 
-  r = s_concat(s_concat(s_concat(({ long _t634 = s_concat(s_concat((long)(intptr_t)"b_float(", recvC), (long)(intptr_t)", "); long _t635 = u_emitExpr(l_atc(args, 0L, 6532), ctx); s_concat(_t634, _t635); }), (long)(intptr_t)", "), ln), (long)(intptr_t)")");
+  r = s_concat(s_concat(s_concat(({ long _t647 = s_concat(s_concat((long)(intptr_t)"b_float(", recvC), (long)(intptr_t)", "); long _t648 = u_emitExpr(l_atc(args, 0L, 6545), ctx); s_concat(_t647, _t648); }), (long)(intptr_t)", "), ln), (long)(intptr_t)")");
 
   if (s_eq(t, (long)(intptr_t)"Bytes")) {
 
-  r = s_concat(s_concat(s_concat(({ long _t638 = s_concat(s_concat((long)(intptr_t)"y_float(", recvC), (long)(intptr_t)", "); long _t639 = u_emitExpr(l_atc(args, 0L, 6534), ctx); s_concat(_t638, _t639); }), (long)(intptr_t)", "), ln), (long)(intptr_t)")");
+  r = s_concat(s_concat(s_concat(({ long _t651 = s_concat(s_concat((long)(intptr_t)"y_float(", recvC), (long)(intptr_t)", "); long _t652 = u_emitExpr(l_atc(args, 0L, 6547), ctx); s_concat(_t651, _t652); }), (long)(intptr_t)", "), ln), (long)(intptr_t)")");
   }
   }
 
   if (s_eq(name, (long)(intptr_t)"write")) {
 
-  ({ long _t642 = l_atc(args, 0L, 6538); long _t643 = ((R_Sigs*)(intptr_t)((R_Ctx*)(intptr_t)ctx)->sigs)->writes; u_mayCheck(_t642, _t643, (long)(intptr_t)"write", (long)(intptr_t)"writes", ctx); });
+  ({ long _t655 = l_atc(args, 0L, 6551); long _t656 = ((R_Sigs*)(intptr_t)((R_Ctx*)(intptr_t)ctx)->sigs)->writes; u_mayCheck(_t655, _t656, (long)(intptr_t)"write", (long)(intptr_t)"writes", ctx); });
 
-  r = s_concat(({ long _t645 = s_concat(s_concat(s_concat(s_concat((long)(intptr_t)"simpler_write(simpler_may(", u_emitExpr(l_atc(args, 0L, 6539), ctx)), (long)(intptr_t)", simpler_wr, "), ln), (long)(intptr_t)", \"write\"), "); long _t646 = u_emitExpr(l_atc(args, 1L, 6539), ctx); s_concat(_t645, _t646); }), (long)(intptr_t)")");
+  r = s_concat(({ long _t658 = s_concat(s_concat(s_concat(s_concat((long)(intptr_t)"simpler_write(simpler_may(", u_emitExpr(l_atc(args, 0L, 6552), ctx)), (long)(intptr_t)", simpler_wr, "), ln), (long)(intptr_t)", \"write\"), "); long _t659 = u_emitExpr(l_atc(args, 1L, 6552), ctx); s_concat(_t658, _t659); }), (long)(intptr_t)")");
   }
 
   if (s_eq(name, (long)(intptr_t)"append")) {
 
-  ({ long _t649 = l_atc(args, 0L, 6542); long _t650 = ((R_Sigs*)(intptr_t)((R_Ctx*)(intptr_t)ctx)->sigs)->writes; u_mayCheck(_t649, _t650, (long)(intptr_t)"write", (long)(intptr_t)"writes", ctx); });
+  ({ long _t662 = l_atc(args, 0L, 6555); long _t663 = ((R_Sigs*)(intptr_t)((R_Ctx*)(intptr_t)ctx)->sigs)->writes; u_mayCheck(_t662, _t663, (long)(intptr_t)"write", (long)(intptr_t)"writes", ctx); });
 
-  r = s_concat(({ long _t652 = s_concat(s_concat(s_concat(s_concat((long)(intptr_t)"simpler_append(simpler_may(", u_emitExpr(l_atc(args, 0L, 6543), ctx)), (long)(intptr_t)", simpler_wr, "), ln), (long)(intptr_t)", \"write\"), "); long _t653 = u_emitExpr(l_atc(args, 1L, 6543), ctx); s_concat(_t652, _t653); }), (long)(intptr_t)")");
+  r = s_concat(({ long _t665 = s_concat(s_concat(s_concat(s_concat((long)(intptr_t)"simpler_append(simpler_may(", u_emitExpr(l_atc(args, 0L, 6556), ctx)), (long)(intptr_t)", simpler_wr, "), ln), (long)(intptr_t)", \"write\"), "); long _t666 = u_emitExpr(l_atc(args, 1L, 6556), ctx); s_concat(_t665, _t666); }), (long)(intptr_t)")");
   }
 
   if (s_eq(name, (long)(intptr_t)"list")) {
 
-  ({ long _t656 = l_atc(args, 0L, 6546); long _t657 = ((R_Sigs*)(intptr_t)((R_Ctx*)(intptr_t)ctx)->sigs)->reads; u_mayCheck(_t656, _t657, (long)(intptr_t)"list", (long)(intptr_t)"reads", ctx); });
+  ({ long _t669 = l_atc(args, 0L, 6559); long _t670 = ((R_Sigs*)(intptr_t)((R_Ctx*)(intptr_t)ctx)->sigs)->reads; u_mayCheck(_t669, _t670, (long)(intptr_t)"list", (long)(intptr_t)"reads", ctx); });
 
-  r = s_concat(s_concat(s_concat(s_concat((long)(intptr_t)"simpler_list(simpler_may(simpler_dir(", u_emitExpr(l_atc(args, 0L, 6547), ctx)), (long)(intptr_t)"), simpler_rd, "), ln), (long)(intptr_t)", \"list\"))");
+  r = s_concat(s_concat(s_concat(s_concat((long)(intptr_t)"simpler_list(simpler_may(simpler_dir(", u_emitExpr(l_atc(args, 0L, 6560), ctx)), (long)(intptr_t)"), simpler_rd, "), ln), (long)(intptr_t)", \"list\"))");
   }
 
   if (s_eq(name, (long)(intptr_t)"exists")) {
 
-  ({ long _t661 = l_atc(args, 0L, 6550); long _t662 = ((R_Sigs*)(intptr_t)((R_Ctx*)(intptr_t)ctx)->sigs)->reads; u_mayCheck(_t661, _t662, (long)(intptr_t)"read", (long)(intptr_t)"reads", ctx); });
+  ({ long _t674 = l_atc(args, 0L, 6563); long _t675 = ((R_Sigs*)(intptr_t)((R_Ctx*)(intptr_t)ctx)->sigs)->reads; u_mayCheck(_t674, _t675, (long)(intptr_t)"read", (long)(intptr_t)"reads", ctx); });
 
-  r = s_concat(s_concat(s_concat(s_concat((long)(intptr_t)"simpler_exists(simpler_may(", u_emitExpr(l_atc(args, 0L, 6551), ctx)), (long)(intptr_t)", simpler_rd, "), ln), (long)(intptr_t)", \"read\"))");
+  r = s_concat(s_concat(s_concat(s_concat((long)(intptr_t)"simpler_exists(simpler_may(", u_emitExpr(l_atc(args, 0L, 6564), ctx)), (long)(intptr_t)", simpler_rd, "), ln), (long)(intptr_t)", \"read\"))");
   }
 
   if (s_eq(name, (long)(intptr_t)"rename")) {
 
-  ({ long _t666 = l_atc(args, 0L, 6554); long _t667 = ((R_Sigs*)(intptr_t)((R_Ctx*)(intptr_t)ctx)->sigs)->writes; u_mayCheck(_t666, _t667, (long)(intptr_t)"write", (long)(intptr_t)"writes", ctx); });
+  ({ long _t679 = l_atc(args, 0L, 6567); long _t680 = ((R_Sigs*)(intptr_t)((R_Ctx*)(intptr_t)ctx)->sigs)->writes; u_mayCheck(_t679, _t680, (long)(intptr_t)"write", (long)(intptr_t)"writes", ctx); });
 
-  ({ long _t669 = l_atc(args, 1L, 6555); long _t670 = ((R_Sigs*)(intptr_t)((R_Ctx*)(intptr_t)ctx)->sigs)->writes; u_mayCheck(_t669, _t670, (long)(intptr_t)"write", (long)(intptr_t)"writes", ctx); });
+  ({ long _t682 = l_atc(args, 1L, 6568); long _t683 = ((R_Sigs*)(intptr_t)((R_Ctx*)(intptr_t)ctx)->sigs)->writes; u_mayCheck(_t682, _t683, (long)(intptr_t)"write", (long)(intptr_t)"writes", ctx); });
 
-  r = s_concat(s_concat(s_concat(s_concat(s_concat(({ long _t672 = s_concat(s_concat(s_concat(s_concat((long)(intptr_t)"simpler_rename(simpler_may(", u_emitExpr(l_atc(args, 0L, 6556), ctx)), (long)(intptr_t)", simpler_wr, "), ln), (long)(intptr_t)", \"write\"), simpler_may("); long _t673 = u_emitExpr(l_atc(args, 1L, 6556), ctx); s_concat(_t672, _t673); }), (long)(intptr_t)", simpler_wr, "), ln), (long)(intptr_t)", \"write\"), "), ln), (long)(intptr_t)")");
+  r = s_concat(s_concat(s_concat(s_concat(s_concat(({ long _t685 = s_concat(s_concat(s_concat(s_concat((long)(intptr_t)"simpler_rename(simpler_may(", u_emitExpr(l_atc(args, 0L, 6569), ctx)), (long)(intptr_t)", simpler_wr, "), ln), (long)(intptr_t)", \"write\"), simpler_may("); long _t686 = u_emitExpr(l_atc(args, 1L, 6569), ctx); s_concat(_t685, _t686); }), (long)(intptr_t)", simpler_wr, "), ln), (long)(intptr_t)", \"write\"), "), ln), (long)(intptr_t)")");
   }
 
   if (s_eq(name, (long)(intptr_t)"delete")) {
 
-  ({ long _t676 = l_atc(args, 0L, 6559); long _t677 = ((R_Sigs*)(intptr_t)((R_Ctx*)(intptr_t)ctx)->sigs)->writes; u_mayCheck(_t676, _t677, (long)(intptr_t)"write", (long)(intptr_t)"writes", ctx); });
+  ({ long _t689 = l_atc(args, 0L, 6572); long _t690 = ((R_Sigs*)(intptr_t)((R_Ctx*)(intptr_t)ctx)->sigs)->writes; u_mayCheck(_t689, _t690, (long)(intptr_t)"write", (long)(intptr_t)"writes", ctx); });
 
-  r = s_concat(s_concat(s_concat(s_concat(s_concat(s_concat((long)(intptr_t)"simpler_delete(simpler_may(", u_emitExpr(l_atc(args, 0L, 6560), ctx)), (long)(intptr_t)", simpler_wr, "), ln), (long)(intptr_t)", \"write\"), "), ln), (long)(intptr_t)")");
+  r = s_concat(s_concat(s_concat(s_concat(s_concat(s_concat((long)(intptr_t)"simpler_delete(simpler_may(", u_emitExpr(l_atc(args, 0L, 6573), ctx)), (long)(intptr_t)", simpler_wr, "), ln), (long)(intptr_t)", \"write\"), "), ln), (long)(intptr_t)")");
   }
 
   if (s_eq(name, (long)(intptr_t)"split")) {
 
-  r = s_concat(({ long _t681 = s_concat(s_concat((long)(intptr_t)"s_split(", recvC), (long)(intptr_t)", "); long _t682 = u_emitExpr(l_atc(args, 0L, 6563), ctx); s_concat(_t681, _t682); }), (long)(intptr_t)")");
+  r = s_concat(({ long _t694 = s_concat(s_concat((long)(intptr_t)"s_split(", recvC), (long)(intptr_t)", "); long _t695 = u_emitExpr(l_atc(args, 0L, 6576), ctx); s_concat(_t694, _t695); }), (long)(intptr_t)")");
   }
 
   if (s_eq(name, (long)(intptr_t)"contains")) {
 
-  r = s_concat(({ long _t685 = s_concat(s_concat((long)(intptr_t)"s_contains(", recvC), (long)(intptr_t)", "); long _t686 = u_emitExpr(l_atc(args, 0L, 6566), ctx); s_concat(_t685, _t686); }), (long)(intptr_t)")");
+  r = s_concat(({ long _t698 = s_concat(s_concat((long)(intptr_t)"s_contains(", recvC), (long)(intptr_t)", "); long _t699 = u_emitExpr(l_atc(args, 0L, 6579), ctx); s_concat(_t698, _t699); }), (long)(intptr_t)")");
   }
 
   if (s_eq(name, (long)(intptr_t)"find")) {
 
-  r = s_concat(({ long _t689 = s_concat(s_concat((long)(intptr_t)"s_find(", recvC), (long)(intptr_t)", "); long _t690 = u_emitExpr(l_atc(args, 0L, 6569), ctx); s_concat(_t689, _t690); }), (long)(intptr_t)")");
+  r = s_concat(({ long _t702 = s_concat(s_concat((long)(intptr_t)"s_find(", recvC), (long)(intptr_t)", "); long _t703 = u_emitExpr(l_atc(args, 0L, 6582), ctx); s_concat(_t702, _t703); }), (long)(intptr_t)")");
   }
 
   if ((((s_eq(name, (long)(intptr_t)"reTest") || s_eq(name, (long)(intptr_t)"reFind")) || s_eq(name, (long)(intptr_t)"reAll")) || s_eq(name, (long)(intptr_t)"reSplit"))) {
 
-  r = s_concat(s_concat(s_concat(({ long _t693 = s_concat(s_concat(s_concat(s_concat((long)(intptr_t)"re_", s_case(s_slicec(name, 2L, s_len(name), 6572), 0)), (long)(intptr_t)"("), recvC), (long)(intptr_t)", "); long _t694 = u_emitExpr(l_atc(args, 0L, 6572), ctx); s_concat(_t693, _t694); }), (long)(intptr_t)", "), ln), (long)(intptr_t)")");
+  r = s_concat(s_concat(s_concat(({ long _t706 = s_concat(s_concat(s_concat(s_concat((long)(intptr_t)"re_", s_case(s_slicec(name, 2L, s_len(name), 6585), 0)), (long)(intptr_t)"("), recvC), (long)(intptr_t)", "); long _t707 = u_emitExpr(l_atc(args, 0L, 6585), ctx); s_concat(_t706, _t707); }), (long)(intptr_t)", "), ln), (long)(intptr_t)")");
   }
 
   if (s_eq(name, (long)(intptr_t)"reReplace")) {
 
-  r = s_concat(s_concat(s_concat(({ long _t699 = s_concat(({ long _t697 = s_concat(s_concat((long)(intptr_t)"re_replace(", recvC), (long)(intptr_t)", "); long _t698 = u_emitExpr(l_atc(args, 0L, 6575), ctx); s_concat(_t697, _t698); }), (long)(intptr_t)", "); long _t700 = u_emitExpr(l_atc(args, 1L, 6575), ctx); s_concat(_t699, _t700); }), (long)(intptr_t)", "), ln), (long)(intptr_t)")");
+  r = s_concat(s_concat(s_concat(({ long _t712 = s_concat(({ long _t710 = s_concat(s_concat((long)(intptr_t)"re_replace(", recvC), (long)(intptr_t)", "); long _t711 = u_emitExpr(l_atc(args, 0L, 6588), ctx); s_concat(_t710, _t711); }), (long)(intptr_t)", "); long _t713 = u_emitExpr(l_atc(args, 1L, 6588), ctx); s_concat(_t712, _t713); }), (long)(intptr_t)", "), ln), (long)(intptr_t)")");
   }
 
   if (s_eq(name, (long)(intptr_t)"json")) {
 
-  r = s_concat(({ long _t703 = s_concat(s_concat((long)(intptr_t)"s_json(", recvC), (long)(intptr_t)", "); long _t704 = u_emitExpr(l_atc(args, 0L, 6578), ctx); s_concat(_t703, _t704); }), (long)(intptr_t)")");
+  r = s_concat(({ long _t716 = s_concat(s_concat((long)(intptr_t)"s_json(", recvC), (long)(intptr_t)", "); long _t717 = u_emitExpr(l_atc(args, 0L, 6591), ctx); s_concat(_t716, _t717); }), (long)(intptr_t)")");
   }
 
   if (s_eq(name, (long)(intptr_t)"join")) {
 
-  r = s_concat(({ long _t707 = s_concat(s_concat((long)(intptr_t)"l_join(", recvC), (long)(intptr_t)", "); long _t708 = u_emitExpr(l_atc(args, 0L, 6581), ctx); s_concat(_t707, _t708); }), (long)(intptr_t)")");
+  r = s_concat(({ long _t720 = s_concat(s_concat((long)(intptr_t)"l_join(", recvC), (long)(intptr_t)", "); long _t721 = u_emitExpr(l_atc(args, 0L, 6594), ctx); s_concat(_t720, _t721); }), (long)(intptr_t)")");
   }
 
   if (s_eq(name, (long)(intptr_t)"startsWith")) {
 
-  r = s_concat(({ long _t711 = s_concat(s_concat((long)(intptr_t)"s_starts(", recvC), (long)(intptr_t)", "); long _t712 = u_emitExpr(l_atc(args, 0L, 6584), ctx); s_concat(_t711, _t712); }), (long)(intptr_t)")");
+  r = s_concat(({ long _t724 = s_concat(s_concat((long)(intptr_t)"s_starts(", recvC), (long)(intptr_t)", "); long _t725 = u_emitExpr(l_atc(args, 0L, 6597), ctx); s_concat(_t724, _t725); }), (long)(intptr_t)")");
   }
 
   if (s_eq(name, (long)(intptr_t)"endsWith")) {
 
-  r = s_concat(({ long _t715 = s_concat(s_concat((long)(intptr_t)"s_ends(", recvC), (long)(intptr_t)", "); long _t716 = u_emitExpr(l_atc(args, 0L, 6587), ctx); s_concat(_t715, _t716); }), (long)(intptr_t)")");
+  r = s_concat(({ long _t728 = s_concat(s_concat((long)(intptr_t)"s_ends(", recvC), (long)(intptr_t)", "); long _t729 = u_emitExpr(l_atc(args, 0L, 6600), ctx); s_concat(_t728, _t729); }), (long)(intptr_t)")");
   }
 
   if (s_eq(name, (long)(intptr_t)"replace")) {
 
-  r = s_concat(({ long _t721 = s_concat(({ long _t719 = s_concat(s_concat((long)(intptr_t)"s_replace(", recvC), (long)(intptr_t)", "); long _t720 = u_emitExpr(l_atc(args, 0L, 6590), ctx); s_concat(_t719, _t720); }), (long)(intptr_t)", "); long _t722 = u_emitExpr(l_atc(args, 1L, 6590), ctx); s_concat(_t721, _t722); }), (long)(intptr_t)")");
+  r = s_concat(({ long _t734 = s_concat(({ long _t732 = s_concat(s_concat((long)(intptr_t)"s_replace(", recvC), (long)(intptr_t)", "); long _t733 = u_emitExpr(l_atc(args, 0L, 6603), ctx); s_concat(_t732, _t733); }), (long)(intptr_t)", "); long _t735 = u_emitExpr(l_atc(args, 1L, 6603), ctx); s_concat(_t734, _t735); }), (long)(intptr_t)")");
   }
 
   if (s_eq(name, (long)(intptr_t)"mod")) {
 
-  r = s_concat(s_concat(s_concat(({ long _t725 = s_concat(s_concat((long)(intptr_t)"i_mod(", recvC), (long)(intptr_t)", "); long _t726 = u_emitExpr(l_atc(args, 0L, 6593), ctx); s_concat(_t725, _t726); }), (long)(intptr_t)", "), ln), (long)(intptr_t)")");
+  r = s_concat(s_concat(s_concat(({ long _t738 = s_concat(s_concat((long)(intptr_t)"i_mod(", recvC), (long)(intptr_t)", "); long _t739 = u_emitExpr(l_atc(args, 0L, 6606), ctx); s_concat(_t738, _t739); }), (long)(intptr_t)", "), ln), (long)(intptr_t)")");
   }
 
   if (s_eq(name, (long)(intptr_t)"atan2")) {
 
-  r = s_concat(({ long _t729 = s_concat(s_concat((long)(intptr_t)"d2l(atan2(l2d(", recvC), (long)(intptr_t)"), l2d("); long _t730 = u_emitExpr(l_atc(args, 0L, 6596), ctx); s_concat(_t729, _t730); }), (long)(intptr_t)")))");
+  r = s_concat(({ long _t742 = s_concat(s_concat((long)(intptr_t)"d2l(atan2(l2d(", recvC), (long)(intptr_t)"), l2d("); long _t743 = u_emitExpr(l_atc(args, 0L, 6609), ctx); s_concat(_t742, _t743); }), (long)(intptr_t)")))");
   }
 
   if (s_eq(name, (long)(intptr_t)"padLeft")) {
 
-  r = s_concat(({ long _t733 = s_concat(s_concat((long)(intptr_t)"s_padleft(", recvC), (long)(intptr_t)", "); long _t734 = u_emitExpr(l_atc(args, 0L, 6599), ctx); s_concat(_t733, _t734); }), (long)(intptr_t)")");
+  r = s_concat(({ long _t746 = s_concat(s_concat((long)(intptr_t)"s_padleft(", recvC), (long)(intptr_t)", "); long _t747 = u_emitExpr(l_atc(args, 0L, 6612), ctx); s_concat(_t746, _t747); }), (long)(intptr_t)")");
   }
 
   if (s_eq(name, (long)(intptr_t)"padRight")) {
 
-  r = s_concat(({ long _t737 = s_concat(s_concat((long)(intptr_t)"s_padright(", recvC), (long)(intptr_t)", "); long _t738 = u_emitExpr(l_atc(args, 0L, 6602), ctx); s_concat(_t737, _t738); }), (long)(intptr_t)")");
+  r = s_concat(({ long _t750 = s_concat(s_concat((long)(intptr_t)"s_padright(", recvC), (long)(intptr_t)", "); long _t751 = u_emitExpr(l_atc(args, 0L, 6615), ctx); s_concat(_t750, _t751); }), (long)(intptr_t)")");
   }
 
   if (s_eq(name, (long)(intptr_t)"set")) {
 
-  r = s_concat(({ long _t743 = s_concat(({ long _t741 = s_concat(s_concat((long)(intptr_t)"m_set(", recvC), (long)(intptr_t)", "); long _t742 = u_emitExpr(l_atc(args, 0L, 6605), ctx); s_concat(_t741, _t742); }), (long)(intptr_t)", "); long _t744 = u_emitExpr(l_atc(args, 1L, 6605), ctx); s_concat(_t743, _t744); }), (long)(intptr_t)")");
+  r = s_concat(({ long _t756 = s_concat(({ long _t754 = s_concat(s_concat((long)(intptr_t)"m_set(", recvC), (long)(intptr_t)", "); long _t755 = u_emitExpr(l_atc(args, 0L, 6618), ctx); s_concat(_t754, _t755); }), (long)(intptr_t)", "); long _t757 = u_emitExpr(l_atc(args, 1L, 6618), ctx); s_concat(_t756, _t757); }), (long)(intptr_t)")");
 
   if (u_isListType(t)) {
 
-  r = s_concat(s_concat(s_concat(({ long _t749 = s_concat(({ long _t747 = s_concat(s_concat((long)(intptr_t)"l_setc(", recvC), (long)(intptr_t)", "); long _t748 = u_emitExpr(l_atc(args, 0L, 6607), ctx); s_concat(_t747, _t748); }), (long)(intptr_t)", "); long _t750 = u_emitExpr(l_atc(args, 1L, 6607), ctx); s_concat(_t749, _t750); }), (long)(intptr_t)", "), ln), (long)(intptr_t)")");
+  r = s_concat(s_concat(s_concat(({ long _t762 = s_concat(({ long _t760 = s_concat(s_concat((long)(intptr_t)"l_setc(", recvC), (long)(intptr_t)", "); long _t761 = u_emitExpr(l_atc(args, 0L, 6620), ctx); s_concat(_t760, _t761); }), (long)(intptr_t)", "); long _t763 = u_emitExpr(l_atc(args, 1L, 6620), ctx); s_concat(_t762, _t763); }), (long)(intptr_t)", "), ln), (long)(intptr_t)")");
   }
   }
 
   if (s_eq(name, (long)(intptr_t)"remove")) {
 
-  r = s_concat(s_concat(s_concat(({ long _t753 = s_concat(s_concat((long)(intptr_t)"l_removec(", recvC), (long)(intptr_t)", "); long _t754 = u_emitExpr(l_atc(args, 0L, 6611), ctx); s_concat(_t753, _t754); }), (long)(intptr_t)", "), ln), (long)(intptr_t)")");
+  r = s_concat(s_concat(s_concat(({ long _t766 = s_concat(s_concat((long)(intptr_t)"l_removec(", recvC), (long)(intptr_t)", "); long _t767 = u_emitExpr(l_atc(args, 0L, 6624), ctx); s_concat(_t766, _t767); }), (long)(intptr_t)", "), ln), (long)(intptr_t)")");
 
   if (u_anyMap(t)) {
 
-  r = s_concat(({ long _t757 = s_concat(s_concat((long)(intptr_t)"m_remove(", recvC), (long)(intptr_t)", "); long _t758 = u_emitExpr(l_atc(args, 0L, 6613), ctx); s_concat(_t757, _t758); }), (long)(intptr_t)")");
+  r = s_concat(({ long _t770 = s_concat(s_concat((long)(intptr_t)"m_remove(", recvC), (long)(intptr_t)", "); long _t771 = u_emitExpr(l_atc(args, 0L, 6626), ctx); s_concat(_t770, _t771); }), (long)(intptr_t)")");
   }
   }
 
@@ -11236,7 +11259,7 @@ long u_emitMethod0(long recv, long name, long args, long ctx) {
 
   u_wantType(recv, (long)(intptr_t)"Int", name, ctx);
 
-  u_wantType(l_atc(args, 0L, 6618), (long)(intptr_t)"Int", name, ctx);
+  u_wantType(l_atc(args, 0L, 6631), (long)(intptr_t)"Int", name, ctx);
 
   bop = (long)(intptr_t)"&";
 
@@ -11250,59 +11273,59 @@ long u_emitMethod0(long recv, long name, long args, long ctx) {
   bop = (long)(intptr_t)"^";
   }
 
-  r = s_concat(({ long _t768 = s_concat(s_concat(s_concat(s_concat((long)(intptr_t)"(", recvC), (long)(intptr_t)" "), bop), (long)(intptr_t)" "); long _t769 = u_emitExpr(l_atc(args, 0L, 6626), ctx); s_concat(_t768, _t769); }), (long)(intptr_t)")");
+  r = s_concat(({ long _t781 = s_concat(s_concat(s_concat(s_concat((long)(intptr_t)"(", recvC), (long)(intptr_t)" "), bop), (long)(intptr_t)" "); long _t782 = u_emitExpr(l_atc(args, 0L, 6639), ctx); s_concat(_t781, _t782); }), (long)(intptr_t)")");
 
   if (s_eq(name, (long)(intptr_t)"shl")) {
 
-  r = s_concat(({ long _t772 = s_concat(s_concat((long)(intptr_t)"(long)((unsigned long)", recvC), (long)(intptr_t)" << ("); long _t773 = u_emitExpr(l_atc(args, 0L, 6628), ctx); s_concat(_t772, _t773); }), (long)(intptr_t)" & 63))");
+  r = s_concat(({ long _t785 = s_concat(s_concat((long)(intptr_t)"(long)((unsigned long)", recvC), (long)(intptr_t)" << ("); long _t786 = u_emitExpr(l_atc(args, 0L, 6641), ctx); s_concat(_t785, _t786); }), (long)(intptr_t)" & 63))");
   }
 
   if (s_eq(name, (long)(intptr_t)"shr")) {
 
-  r = s_concat(({ long _t776 = s_concat(s_concat((long)(intptr_t)"(", recvC), (long)(intptr_t)" >> ("); long _t777 = u_emitExpr(l_atc(args, 0L, 6631), ctx); s_concat(_t776, _t777); }), (long)(intptr_t)" & 63))");
+  r = s_concat(({ long _t789 = s_concat(s_concat((long)(intptr_t)"(", recvC), (long)(intptr_t)" >> ("); long _t790 = u_emitExpr(l_atc(args, 0L, 6644), ctx); s_concat(_t789, _t790); }), (long)(intptr_t)" & 63))");
   }
   }
 
   if (s_eq(name, (long)(intptr_t)"get")) {
 
-  r = s_concat(({ long _t780 = s_concat(s_concat((long)(intptr_t)"m_get(", recvC), (long)(intptr_t)", "); long _t781 = u_emitExpr(l_atc(args, 0L, 6635), ctx); s_concat(_t780, _t781); }), (long)(intptr_t)")");
+  r = s_concat(({ long _t793 = s_concat(s_concat((long)(intptr_t)"m_get(", recvC), (long)(intptr_t)", "); long _t794 = u_emitExpr(l_atc(args, 0L, 6648), ctx); s_concat(_t793, _t794); }), (long)(intptr_t)")");
 
   mv = u_mapValueOf(t);
 
   if (s_eq(mv, (long)(intptr_t)"Str")) {
 
-  r = s_concat(({ long _t785 = s_concat(s_concat((long)(intptr_t)"m_gets(", recvC), (long)(intptr_t)", "); long _t786 = u_emitExpr(l_atc(args, 0L, 6639), ctx); s_concat(_t785, _t786); }), (long)(intptr_t)")");
+  r = s_concat(({ long _t798 = s_concat(s_concat((long)(intptr_t)"m_gets(", recvC), (long)(intptr_t)", "); long _t799 = u_emitExpr(l_atc(args, 0L, 6652), ctx); s_concat(_t798, _t799); }), (long)(intptr_t)")");
   }
 
   if ((u_isMapType(t) && (!u_plainType(mv)))) {
 
-  r = s_concat(s_concat(s_concat(({ long _t789 = s_concat(s_concat((long)(intptr_t)"m_getp(", recvC), (long)(intptr_t)", "); long _t790 = u_emitExpr(l_atc(args, 0L, 6643), ctx); s_concat(_t789, _t790); }), (long)(intptr_t)", "), ln), (long)(intptr_t)")");
+  r = s_concat(s_concat(s_concat(({ long _t802 = s_concat(s_concat((long)(intptr_t)"m_getp(", recvC), (long)(intptr_t)", "); long _t803 = u_emitExpr(l_atc(args, 0L, 6656), ctx); s_concat(_t802, _t803); }), (long)(intptr_t)", "), ln), (long)(intptr_t)")");
   }
   }
 
   if (s_eq(name, (long)(intptr_t)"has")) {
 
-  r = s_concat(({ long _t793 = s_concat(s_concat((long)(intptr_t)"m_has(", recvC), (long)(intptr_t)", "); long _t794 = u_emitExpr(l_atc(args, 0L, 6647), ctx); s_concat(_t793, _t794); }), (long)(intptr_t)")");
+  r = s_concat(({ long _t806 = s_concat(s_concat((long)(intptr_t)"m_has(", recvC), (long)(intptr_t)", "); long _t807 = u_emitExpr(l_atc(args, 0L, 6660), ctx); s_concat(_t806, _t807); }), (long)(intptr_t)")");
   }
 
   if (s_eq(name, (long)(intptr_t)"ge")) {
 
-  r = s_concat(({ long _t797 = s_concat(s_concat((long)(intptr_t)"(", recvC), (long)(intptr_t)" >= "); long _t798 = u_emitExpr(l_atc(args, 0L, 6650), ctx); s_concat(_t797, _t798); }), (long)(intptr_t)")");
+  r = s_concat(({ long _t810 = s_concat(s_concat((long)(intptr_t)"(", recvC), (long)(intptr_t)" >= "); long _t811 = u_emitExpr(l_atc(args, 0L, 6663), ctx); s_concat(_t810, _t811); }), (long)(intptr_t)")");
   }
 
   if (s_eq(name, (long)(intptr_t)"le")) {
 
-  r = s_concat(({ long _t801 = s_concat(s_concat((long)(intptr_t)"(", recvC), (long)(intptr_t)" <= "); long _t802 = u_emitExpr(l_atc(args, 0L, 6653), ctx); s_concat(_t801, _t802); }), (long)(intptr_t)")");
+  r = s_concat(({ long _t814 = s_concat(s_concat((long)(intptr_t)"(", recvC), (long)(intptr_t)" <= "); long _t815 = u_emitExpr(l_atc(args, 0L, 6666), ctx); s_concat(_t814, _t815); }), (long)(intptr_t)")");
   }
 
   if (s_eq(name, (long)(intptr_t)"and")) {
 
-  r = s_concat(({ long _t805 = s_concat(s_concat((long)(intptr_t)"(", recvC), (long)(intptr_t)" && "); long _t806 = u_emitExpr(l_atc(args, 0L, 6656), ctx); s_concat(_t805, _t806); }), (long)(intptr_t)")");
+  r = s_concat(({ long _t818 = s_concat(s_concat((long)(intptr_t)"(", recvC), (long)(intptr_t)" && "); long _t819 = u_emitExpr(l_atc(args, 0L, 6669), ctx); s_concat(_t818, _t819); }), (long)(intptr_t)")");
   }
 
   if (s_eq(name, (long)(intptr_t)"or")) {
 
-  r = s_concat(({ long _t809 = s_concat(s_concat((long)(intptr_t)"(", recvC), (long)(intptr_t)" || "); long _t810 = u_emitExpr(l_atc(args, 0L, 6659), ctx); s_concat(_t809, _t810); }), (long)(intptr_t)")");
+  r = s_concat(({ long _t822 = s_concat(s_concat((long)(intptr_t)"(", recvC), (long)(intptr_t)" || "); long _t823 = u_emitExpr(l_atc(args, 0L, 6672), ctx); s_concat(_t822, _t823); }), (long)(intptr_t)")");
   }
 
   return r;
@@ -11323,9 +11346,9 @@ long u_cEscape(long s) {
 
   while ((k < n)) {
 
-  c = s_code(s_atc(s, k, 6671));
+  c = s_code(s_atc(s, k, 6684));
 
-  piece = s_atc(s, k, 6672);
+  piece = s_atc(s, k, 6685);
 
   if ((c == 34L)) {
 
@@ -11354,7 +11377,7 @@ long u_cEscape(long s) {
 
   out = s_concat(out, piece);
 
-  k = i_add(k, 1L, 6689);
+  k = i_add(k, 1L, 6702);
   }
 
   return out;
@@ -11364,7 +11387,7 @@ long u_caseArity(long name, long ctx) {
   long r = 0;
   long a = 0;
 
-  r = i_sub(0L, 1L, 6697);
+  r = i_sub(0L, 1L, 6710);
 
   {
   long _lst = ((R_Sigs*)(intptr_t)((R_Ctx*)(intptr_t)ctx)->sigs)->types;
@@ -11440,9 +11463,9 @@ long u_emitArgs(long args, long ctx) {
   out = s_concat(out, (long)(intptr_t)", ");
   }
 
-  out = s_concat(out, u_emitExpr(l_atc(args, k, 6738), ctx));
+  out = s_concat(out, u_emitExpr(l_atc(args, k, 6751), ctx));
 
-  k = i_add(k, 1L, 6739);
+  k = i_add(k, 1L, 6752);
   }
 
   return out;
@@ -11519,7 +11542,7 @@ long u_matchType(long scrut, long arms, long ctx) {
 
   if ((l_len(arms) > 0L)) {
 
-  a = l_atc(arms, 0L, 6793);
+  a = l_atc(arms, 0L, 6806);
 
   styp = u_exprType(scrut, ctx);
 
@@ -11529,9 +11552,9 @@ long u_matchType(long scrut, long arms, long ctx) {
 
   while ((bi < l_len(((R_Arm*)(intptr_t)a)->binds))) {
 
-  ({ long _t37 = l_atc(((R_Arm*)(intptr_t)a)->binds, bi, 6798); long _t38 = u_payloadType(styp, ((R_Arm*)(intptr_t)a)->tag, bi, ctx); u_envPut(((R_Ctx*)(intptr_t)ctx)->env, _t37, _t38); });
+  ({ long _t37 = l_atc(((R_Arm*)(intptr_t)a)->binds, bi, 6811); long _t38 = u_payloadType(styp, ((R_Arm*)(intptr_t)a)->tag, bi, ctx); u_envPut(((R_Ctx*)(intptr_t)ctx)->env, _t37, _t38); });
 
-  bi = i_add(bi, 1L, 6799);
+  bi = i_add(bi, 1L, 6812);
   }
 
   r = u_exprType(((R_Arm*)(intptr_t)a)->body, ctx);
@@ -11695,14 +11718,14 @@ long u_recFieldType(long tyName, long fld, long ctx) {
 
   while ((k < m)) {
 
-  rec = l_atc(recs, k, 6896);
+  rec = l_atc(recs, k, 6909);
 
   if (s_eq(((R_RecDef*)(intptr_t)rec)->name, tyName)) {
 
   r = u_fieldTypeIn(rec, fld);
   }
 
-  k = i_add(k, 1L, 6900);
+  k = i_add(k, 1L, 6913);
   }
 
   return r;
@@ -11721,12 +11744,12 @@ long u_fieldTypeIn(long rec, long fld) {
 
   while ((k < m)) {
 
-  if (s_eq(l_atc(((R_RecDef*)(intptr_t)rec)->fields, k, 6910), fld)) {
+  if (s_eq(l_atc(((R_RecDef*)(intptr_t)rec)->fields, k, 6923), fld)) {
 
-  r = l_atc(((R_RecDef*)(intptr_t)rec)->ftypes, k, 6911);
+  r = l_atc(((R_RecDef*)(intptr_t)rec)->ftypes, k, 6924);
   }
 
-  k = i_add(k, 1L, 6913);
+  k = i_add(k, 1L, 6926);
   }
 
   return r;
@@ -11758,7 +11781,7 @@ long u_methodRet(long recv, long name, long ctx) {
   r = (long)(intptr_t)"Str";
   }
 
-  if (s_eq(name, (long)(intptr_t)"readBytes")) {
+  if ((s_eq(name, (long)(intptr_t)"readBytes") || s_eq(name, (long)(intptr_t)"readBytesAt"))) {
 
   r = (long)(intptr_t)"Bytes";
   }
@@ -11944,7 +11967,7 @@ long u_isWord(long toks, long i, long w) {
 }
 long u_isAssign(long toks, long i) {
 
-  return (u_isIdent(toks, i) && u_isPunct(toks, i_add(i, 1L, 7059), (long)(intptr_t)"="));
+  return (u_isIdent(toks, i) && u_isPunct(toks, i_add(i, 1L, 7072), (long)(intptr_t)"="));
   return 0;
 }
 long u_identAt(long toks, long i) {
@@ -12026,27 +12049,27 @@ long u_lex(long src, long files) {
 
   i = 0L;
 
-  line = i_add(i_mul(i_sub(l_len(files), 1L, 7115), 1000000L, 7115), 1L, 7115);
+  line = i_add(i_mul(i_sub(l_len(files), 1L, 7128), 1000000L, 7128), 1L, 7128);
 
   while ((i < n)) {
 
-  c = s_code(s_atc(src, i, 7117));
+  c = s_code(s_atc(src, i, 7130));
 
   if (u_isSpace(c)) {
 
   if ((c == 10L)) {
 
-  line = i_add(line, 1L, 7120);
+  line = i_add(line, 1L, 7133);
   }
 
-  i = i_add(i, 1L, 7122);
+  i = i_add(i, 1L, 7135);
   } else {
 
   if (u_isComment(src, i, n)) {
 
-  while (((i < n) && (!(s_code(s_atc(src, i, 7125)) == 10L)))) {
+  while (((i < n) && (!(s_code(s_atc(src, i, 7138)) == 10L)))) {
 
-  i = i_add(i, 1L, 7126);
+  i = i_add(i, 1L, 7139);
   }
   } else {
 
@@ -12058,27 +12081,27 @@ long u_lex(long src, long files) {
 
   l_push(lines, line);
 
-  line = i_add(line, ((R_Here*)(intptr_t)h)->nl, 7133);
+  line = i_add(line, ((R_Here*)(intptr_t)h)->nl, 7146);
 
   i = ((R_Here*)(intptr_t)h)->upto;
   } else {
 
   if (((c == 34L) || (c == 39L))) {
 
-  j = i_add(i, 1L, 7137);
+  j = i_add(i, 1L, 7150);
 
   s = (long)(intptr_t)"";
 
-  while (((j < n) && (!(s_code(s_atc(src, j, 7139)) == c)))) {
+  while (((j < n) && (!(s_code(s_atc(src, j, 7152)) == c)))) {
 
-  if ((s_code(s_atc(src, j, 7140)) == 10L)) {
+  if ((s_code(s_atc(src, j, 7153)) == 10L)) {
 
   fail(s_concat(u_spot(files, line), (long)(intptr_t)"a text is missing its closing quote"));
   }
 
-  if ((s_code(s_atc(src, j, 7143)) == 92L)) {
+  if ((s_code(s_atc(src, j, 7156)) == 92L)) {
 
-  j = i_add(j, 1L, 7144);
+  j = i_add(j, 1L, 7157);
 
   if ((j == n)) {
 
@@ -12088,10 +12111,10 @@ long u_lex(long src, long files) {
   s = s_concat(s, u_esc(src, j));
   } else {
 
-  s = s_concat(s, s_atc(src, j, 7150));
+  s = s_concat(s, s_atc(src, j, 7163));
   }
 
-  j = i_add(j, 1L, 7152);
+  j = i_add(j, 1L, 7165);
   }
 
   if ((j == n)) {
@@ -12103,7 +12126,7 @@ long u_lex(long src, long files) {
 
   l_push(lines, line);
 
-  i = i_add(j, 1L, 7159);
+  i = i_add(j, 1L, 7172);
   } else {
 
   if (u_isDigit(c)) {
@@ -12112,43 +12135,43 @@ long u_lex(long src, long files) {
 
   num = 0L;
 
-  while (((i < n) && u_isDigit(s_code(s_atc(src, i, 7164))))) {
+  while (((i < n) && u_isDigit(s_code(s_atc(src, i, 7177))))) {
 
-  num = i_add(i_mul(num, 10L, 7165), i_sub(s_code(s_atc(src, i, 7165)), 48L, 7165), 7165);
+  num = i_add(i_mul(num, 10L, 7178), i_sub(s_code(s_atc(src, i, 7178)), 48L, 7178), 7178);
 
-  i = i_add(i, 1L, 7166);
+  i = i_add(i, 1L, 7179);
   }
 
-  if ((((i_add(i, 1L, 7170) < n) && (s_code(s_atc(src, i, 7170)) == 46L)) && u_isDigit(s_code(s_atc(src, i_add(i, 1L, 7170), 7170))))) {
+  if ((((i_add(i, 1L, 7183) < n) && (s_code(s_atc(src, i, 7183)) == 46L)) && u_isDigit(s_code(s_atc(src, i_add(i, 1L, 7183), 7183))))) {
 
-  i = i_add(i, 1L, 7171);
+  i = i_add(i, 1L, 7184);
 
-  while (((i < n) && u_isDigit(s_code(s_atc(src, i, 7172))))) {
+  while (((i < n) && u_isDigit(s_code(s_atc(src, i, 7185))))) {
 
-  i = i_add(i, 1L, 7173);
+  i = i_add(i, 1L, 7186);
   }
 
-  if (((i < n) && ((s_code(s_atc(src, i, 7176)) == 101L) || (s_code(s_atc(src, i, 7176)) == 69L)))) {
+  if (((i < n) && ((s_code(s_atc(src, i, 7189)) == 101L) || (s_code(s_atc(src, i, 7189)) == 69L)))) {
 
-  j = i_add(i, 1L, 7177);
+  j = i_add(i, 1L, 7190);
 
-  if (((j < n) && ((s_code(s_atc(src, j, 7178)) == 43L) || (s_code(s_atc(src, j, 7178)) == 45L)))) {
+  if (((j < n) && ((s_code(s_atc(src, j, 7191)) == 43L) || (s_code(s_atc(src, j, 7191)) == 45L)))) {
 
-  j = i_add(j, 1L, 7179);
+  j = i_add(j, 1L, 7192);
   }
 
-  if (((j < n) && u_isDigit(s_code(s_atc(src, j, 7181))))) {
+  if (((j < n) && u_isDigit(s_code(s_atc(src, j, 7194))))) {
 
   i = j;
 
-  while (((i < n) && u_isDigit(s_code(s_atc(src, i, 7183))))) {
+  while (((i < n) && u_isDigit(s_code(s_atc(src, i, 7196))))) {
 
-  i = i_add(i, 1L, 7184);
+  i = i_add(i, 1L, 7197);
   }
   }
   }
 
-  l_push(toks, Float(s_slicec(src, start, i, 7188)));
+  l_push(toks, Float(s_slicec(src, start, i, 7201)));
 
   l_push(lines, line);
   } else {
@@ -12163,12 +12186,12 @@ long u_lex(long src, long files) {
 
   j = i;
 
-  while (((j < n) && u_isAlnum(s_code(s_atc(src, j, 7197))))) {
+  while (((j < n) && u_isAlnum(s_code(s_atc(src, j, 7210))))) {
 
-  j = i_add(j, 1L, 7198);
+  j = i_add(j, 1L, 7211);
   }
 
-  l_push(toks, Ident(u_safeName(s_slicec(src, i, j, 7200), taken)));
+  l_push(toks, Ident(u_safeName(s_slicec(src, i, j, 7213), taken)));
 
   l_push(lines, line);
 
@@ -12177,26 +12200,26 @@ long u_lex(long src, long files) {
 
   if (u_isTwoCharOp(src, i, n)) {
 
-  l_push(toks, Punct(s_slicec(src, i, i_add(i, 2L, 7205), 7205)));
+  l_push(toks, Punct(s_slicec(src, i, i_add(i, 2L, 7218), 7218)));
 
   l_push(lines, line);
 
-  i = i_add(i, 2L, 7207);
+  i = i_add(i, 2L, 7220);
   } else {
 
-  fol = ((l_len(lines) == 0L) || (!(l_atc(lines, i_sub(l_len(lines), 1L, 7213), 7213) == line)));
+  fol = ((l_len(lines) == 0L) || (!(l_atc(lines, i_sub(l_len(lines), 1L, 7226), 7226) == line)));
 
-  if (((s_code(s_atc(src, i, 7214)) == 40L) && fol)) {
+  if (((s_code(s_atc(src, i, 7227)) == 40L) && fol)) {
 
   l_push(toks, Punct((long)(intptr_t)"s("));
   } else {
 
-  l_push(toks, Punct(s_atc(src, i, 7217)));
+  l_push(toks, Punct(s_atc(src, i, 7230)));
   }
 
   l_push(lines, line);
 
-  i = i_add(i, 1L, 7220);
+  i = i_add(i, 1L, 7233);
   }
   }
   }
@@ -12215,7 +12238,7 @@ long u_lex(long src, long files) {
 }
 long u_isHere(long src, long i, long n) {
 
-  return ((((i_add(i, 2L, 7244) < n) && (s_code(s_atc(src, i, 7244)) == 60L)) && (s_code(s_atc(src, i_add(i, 1L, 7244), 7244)) == 60L)) && u_isAlpha(s_code(s_atc(src, i_add(i, 2L, 7244), 7244))));
+  return ((((i_add(i, 2L, 7257) < n) && (s_code(s_atc(src, i, 7257)) == 60L)) && (s_code(s_atc(src, i_add(i, 1L, 7257), 7257)) == 60L)) && u_isAlpha(s_code(s_atc(src, i_add(i, 2L, 7257), 7257))));
   return 0;
 }
 long u_hereText(long src, long i, long n, long files, long line) {
@@ -12231,28 +12254,28 @@ long u_hereText(long src, long i, long n, long files, long line) {
   long s = 0;
   long r = 0;
 
-  j = i_add(i, 2L, 7248);
+  j = i_add(i, 2L, 7261);
 
-  while (((j < n) && u_isAlnum(s_code(s_atc(src, j, 7249))))) {
+  while (((j < n) && u_isAlnum(s_code(s_atc(src, j, 7262))))) {
 
-  j = i_add(j, 1L, 7250);
+  j = i_add(j, 1L, 7263);
   }
 
-  word = s_slicec(src, i_add(i, 2L, 7252), j, 7252);
+  word = s_slicec(src, i_add(i, 2L, 7265), j, 7265);
 
-  while ((((j < n) && u_isSpace(s_code(s_atc(src, j, 7253)))) && (!(s_code(s_atc(src, j, 7253)) == 10L)))) {
+  while ((((j < n) && u_isSpace(s_code(s_atc(src, j, 7266)))) && (!(s_code(s_atc(src, j, 7266)) == 10L)))) {
 
-  j = i_add(j, 1L, 7254);
+  j = i_add(j, 1L, 7267);
   }
 
-  if (((j < n) && (!(s_code(s_atc(src, j, 7256)) == 10L)))) {
+  if (((j < n) && (!(s_code(s_atc(src, j, 7269)) == 10L)))) {
 
   fail(s_concat(s_concat(s_concat(u_spot(files, line), (long)(intptr_t)"<<"), word), (long)(intptr_t)" must end its line; the text starts on the next line"));
   }
 
   rows = l_new();
 
-  j = i_add(j, 1L, 7260);
+  j = i_add(j, 1L, 7273);
 
   found = false;
 
@@ -12262,12 +12285,12 @@ long u_hereText(long src, long i, long n, long files, long line) {
 
   e = j;
 
-  while (((e < n) && (!(s_code(s_atc(src, e, 7265)) == 10L)))) {
+  while (((e < n) && (!(s_code(s_atc(src, e, 7278)) == 10L)))) {
 
-  e = i_add(e, 1L, 7266);
+  e = i_add(e, 1L, 7279);
   }
 
-  row = s_slicec(src, j, e, 7268);
+  row = s_slicec(src, j, e, 7281);
 
   if (s_eq(s_trim(row), word)) {
 
@@ -12275,18 +12298,18 @@ long u_hereText(long src, long i, long n, long files, long line) {
 
   k = 0L;
 
-  while (((k < s_len(row)) && ((s_code(s_atc(row, k, 7272)) == 32L) || (s_code(s_atc(row, k, 7272)) == 9L)))) {
+  while (((k < s_len(row)) && ((s_code(s_atc(row, k, 7285)) == 32L) || (s_code(s_atc(row, k, 7285)) == 9L)))) {
 
-  k = i_add(k, 1L, 7273);
+  k = i_add(k, 1L, 7286);
   }
 
-  indent = s_slicec(row, 0L, k, 7275);
+  indent = s_slicec(row, 0L, k, 7288);
   } else {
 
   l_push(rows, row);
   }
 
-  j = i_add(e, 1L, 7279);
+  j = i_add(e, 1L, 7292);
   }
 
   if ((!found)) {
@@ -12302,22 +12325,22 @@ long u_hereText(long src, long i, long n, long files, long line) {
 
   while ((r < l_len(rows))) {
 
-  row = l_atc(rows, r, 7288);
+  row = l_atc(rows, r, 7301);
 
-  if (((s_len(row) >= w) && s_eq(s_slicec(row, 0L, w, 7289), indent))) {
+  if (((s_len(row) >= w) && s_eq(s_slicec(row, 0L, w, 7302), indent))) {
 
-  s = s_concat(s, s_slicec(row, w, s_len(row), 7290));
+  s = s_concat(s, s_slicec(row, w, s_len(row), 7303));
   } else {
 
   if ((!s_eq(s_trim(row), (long)(intptr_t)""))) {
 
-  fail(s_concat(s_concat(s_concat(s_concat(u_spot(files, i_add(i_add(line, 1L, 7293), r, 7293)), (long)(intptr_t)"this line of the <<"), word), (long)(intptr_t)" text starts left of its end word "), word));
+  fail(s_concat(s_concat(s_concat(s_concat(u_spot(files, i_add(i_add(line, 1L, 7306), r, 7306)), (long)(intptr_t)"this line of the <<"), word), (long)(intptr_t)" text starts left of its end word "), word));
   }
   }
 
   s = s_concat(s, (long)(intptr_t)"\n");
 
-  r = i_add(r, 1L, 7297);
+  r = i_add(r, 1L, 7310);
   }
 
   if ((j > n)) {
@@ -12325,16 +12348,16 @@ long u_hereText(long src, long i, long n, long files, long line) {
   j = n;
   }
 
-  return Here(s, j, i_add(l_len(rows), 2L, 7302));
+  return Here(s, j, i_add(l_len(rows), 2L, 7315));
   return 0;
 }
 long u_esc(long src, long j) {
   long c = 0;
   long r = 0;
 
-  c = s_code(s_atc(src, j, 7306));
+  c = s_code(s_atc(src, j, 7319));
 
-  r = s_atc(src, j, 7307);
+  r = s_atc(src, j, 7320);
 
   if ((c == 110L)) {
 
@@ -12361,7 +12384,7 @@ long u_esc(long src, long j) {
 }
 long u_isComment(long src, long i, long n) {
 
-  return (((i_add(i, 1L, 7318) < n) && (s_code(s_atc(src, i, 7318)) == 47L)) && (s_code(s_atc(src, i_add(i, 1L, 7318), 7318)) == 47L));
+  return (((i_add(i, 1L, 7331) < n) && (s_code(s_atc(src, i, 7331)) == 47L)) && (s_code(s_atc(src, i_add(i, 1L, 7331), 7331)) == 47L));
   return 0;
 }
 long u_isTwoCharOp(long src, long i, long n) {
@@ -12371,7 +12394,7 @@ long u_isTwoCharOp(long src, long i, long n) {
 }
 long u_twoIs(long src, long i, long n, long a, long b) {
 
-  return (((i_add(i, 1L, 7326) < n) && (s_code(s_atc(src, i, 7326)) == a)) && (s_code(s_atc(src, i_add(i, 1L, 7326), 7326)) == b));
+  return (((i_add(i, 1L, 7339) < n) && (s_code(s_atc(src, i, 7339)) == a)) && (s_code(s_atc(src, i_add(i, 1L, 7339), 7339)) == b));
   return 0;
 }
 long u_isDigit(long c) {
@@ -12396,9 +12419,9 @@ long u_safeName(long s, long taken) {
 
   if ((n > 1L)) {
 
-  c0 = s_code(s_atc(s, 0L, 7351));
+  c0 = s_code(s_atc(s, 0L, 7364));
 
-  c1 = s_code(s_atc(s, 1L, 7352));
+  c1 = s_code(s_atc(s, 1L, 7365));
 
   if (((c0 == 95L) || ((c1 == 95L) && (((((((c0 == 108L) || (c0 == 115L)) || (c0 == 109L)) || (c0 == 105L)) || (c0 == 102L)) || (c0 == 117L)) || (c0 == 84L))))) {
 
@@ -12412,7 +12435,7 @@ long u_safeName(long s, long taken) {
 
   if ((n > 3L)) {
 
-  if (s_eq(s_slicec(s, 0L, 4L, 7360), (long)(intptr_t)"cmp_")) {
+  if (s_eq(s_slicec(s, 0L, 4L, 7373), (long)(intptr_t)"cmp_")) {
 
   r = s_concat(s, (long)(intptr_t)"_c");
   }
@@ -12420,7 +12443,7 @@ long u_safeName(long s, long taken) {
 
   if ((n > 7L)) {
 
-  if (s_eq(s_slicec(s, 0L, 8L, 7365), (long)(intptr_t)"simpler_")) {
+  if (s_eq(s_slicec(s, 0L, 8L, 7378), (long)(intptr_t)"simpler_")) {
 
   r = s_concat(s, (long)(intptr_t)"_c");
   }
@@ -12436,17 +12459,17 @@ long u_capsName(long s) {
   long i = 0;
   long c = 0;
 
-  r = ((s_code(s_atc(s, 0L, 7377)) >= 65L) && (s_code(s_atc(s, 0L, 7377)) <= 90L));
+  r = ((s_code(s_atc(s, 0L, 7390)) >= 65L) && (s_code(s_atc(s, 0L, 7390)) <= 90L));
 
   i = 1L;
 
   while ((r && (i < s_len(s)))) {
 
-  c = s_code(s_atc(s, i, 7380));
+  c = s_code(s_atc(s, i, 7393));
 
   r = ((((c >= 65L) && (c <= 90L)) || ((c >= 48L) && (c <= 57L))) || (c == 95L));
 
-  i = i_add(i, 1L, 7382);
+  i = i_add(i, 1L, 7395);
   }
 
   return r;

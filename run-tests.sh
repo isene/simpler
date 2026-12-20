@@ -2356,6 +2356,27 @@ main(sys) {
 BYTES
 bytesout="$( cd "$TMP/mod" && SIMPLERC="$TMP/seedc" XDG_CACHE_HOME="$TMP/cache" "$OLDPWD/simpler" run bytes.smplr 2>&1 | tr '\n' '~'; od -An -tu1 out.bin | tr -s ' ' )"
 if [ "$bytesout" = '31~2~7~-5~19~2.5~håi|håi~0~5~2046847397~ 112 195 165 0 255' ]; then ok; else nope "reading and writing bytes (got: $bytesout)"; fi
+# readBytesAt: a part of a file, read without the rest of it.
+cat > "$TMP/mod/bytesat.smplr" <<'BYTES'
+reads "./"
+main(sys) {
+  b = sys.files.readBytesAt("in.bin", 25, 4)
+  sys.screen.print(b.length.toStr + " " + b.textAt(0, 4))
+  sys.screen.print(sys.files.readBytesAt("in.bin", 29, 100).length)
+  sys.screen.print(sys.files.readBytesAt("in.bin", 31, 4).length)
+  sys.screen.print(sys.files.readBytesAt("in.bin", 0 - 1, 4).length)
+  sys.screen.print(sys.files.readBytesAt("in.bin", 0, 0 - 4).length)
+  sys.screen.print(sys.files.readBytesAt("nofile", 0, 4).length)
+  sys.screen.print(sys.files.readBytesAt("in.bin", 1, 4).intAt(0, 4))
+}
+BYTES
+bytesout="$( cd "$TMP/mod" && SIMPLERC="$TMP/seedc" XDG_CACHE_HOME="$TMP/cache" "$OLDPWD/simpler" run bytesat.smplr 2>&1 | tr '\n' '~' )"
+if [ "$bytesout" = '4 håi~2~0~0~0~0~7~' ]; then ok; else nope "reading a part of a file (got: $bytesout)"; fi
+printf 'reads "./"\nmain(sys) {\n  sys.screen.print(sys.files.readBytesAt("in.bin", "1", 4).length)\n}\n' > "$TMP/mod/bytesat2.smplr"
+bytesout="$( cd "$TMP/mod" && SIMPLERC="$TMP/seedc" XDG_CACHE_HOME="$TMP/cache" "$OLDPWD/simpler" run bytesat2.smplr 2>&1 )"
+if [ "$bytesout" = 'bytesat2.smplr:3: readBytesAt takes a path, the place to start at and how many bytes, both whole numbers' ]; then ok; else nope "readBytesAt with a text for a place (got: $bytesout)"; fi
+bytesout="$( cd "$TMP/mod" && SIMPLERC="$TMP/seedc" XDG_CACHE_HOME="$TMP/cache" "$OLDPWD/simpler" what bytesat.smplr 2>&1 | grep -c 'reads bytes of "in.bin"' )"
+if [ "$bytesout" -ge 1 ]; then ok; else nope "what names a file read in parts"; fi
 printf 'writes "./"\nmain(sys) {\n  sys.files.writeBytes("o2.bin", [1, 300])\n}\n' > "$TMP/mod/bytes2.smplr"
 bytesout="$( cd "$TMP/mod" && SIMPLERC="$TMP/seedc" XDG_CACHE_HOME="$TMP/cache" "$OLDPWD/simpler" run bytes2.smplr 2>&1; ls o2.bin 2>/dev/null )"
 if [ "$bytesout" = 'bytes2.smplr:3: a byte is a number from 0 to 255, but place 1 has 300' ]; then ok; else nope "a byte out of range (got: $bytesout)"; fi
@@ -2704,6 +2725,8 @@ refuse_run "read with ../" ../rf-outside.txt "$rf_read" "$rf_secret"
 refuse_run "read by a full path" "$TMP/rf-outside.txt" "$rf_read" "$rf_secret"
 refuse_run "read through a link" link.txt "$rf_read" "$rf_secret"
 refuse_run "readBytes" secret.txt 'b = sys.files.readBytes(t)
+  sys.screen.print("len:" + b.length.toStr)' "$rf_secret"
+refuse_run "readBytesAt" secret.txt 'b = sys.files.readBytesAt(t, 0, 9)
   sys.screen.print("len:" + b.length.toStr)' "$rf_secret"
 refuse_run "list" dir/ 'for n in sys.files.list(t) {
     sys.screen.print("name:" + n)

@@ -9,3 +9,6 @@ This adds to the one page; all of its rules stay.
   as new `Bytes`). Bytes cannot be changed, looped over or printed. `sys.files.writeBytes(path, b)` writes
   `Bytes`, or a `List[Int]` such as `[80, 75, 3, 4]`; `sys.files.appendBytes(path, b)` adds them to the end.
   `s.bytes` is a text as such a list. To copy a file, pass the `Bytes` on: `writeBytes(to, readBytes(from))`.
+- A part of a big file: `sys.files.readBytesAt(path, from, n)` gives up to `n` bytes from place `from` as
+  `Bytes`, and reads nothing else of the file. Fewer bytes come back at the file's end; none means the end,
+  or a file that cannot be read. Use it for a file too big for memory, or a disk: read it in steps.
