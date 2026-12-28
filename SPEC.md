@@ -526,6 +526,7 @@ program it is `SIMPLER_UNDO=1 ./prog`. One run is kept per program, the last
 one that changed a file, under `~/.local/state/simpler/undo/`.
 
 - A file over 16 MB is not copied; undo names it and leaves it.
+  `SIMPLER_KEEP_MAX=1048576` sets another limit, in bytes.
 - What a started program wrote is not kept, only what the program wrote itself.
 - The copies are made by a helper outside the kernel lock, so a started
   program cannot change them.
