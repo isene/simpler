@@ -12,6 +12,7 @@ This adds to the one page; all of its rules stay.
 - A part of a big file: `sys.files.readBytesAt(path, from, n)` gives up to `n` bytes from place `from` as
   `Bytes`, and reads nothing else of the file. Fewer bytes come back at the file's end; none means the end,
   or a file that cannot be read. Use it for a file too big for memory, or a disk: read it in steps.
+  From place 0 it also reads a file that has no places, such as a pipe or `/dev/urandom`.
 - Bytes in and out of the program itself: with the path `"/dev/stdin"`, `readBytesAt` gives the next bytes
   that come in, up to `n`, and `from` is not used. With the path `"/dev/stdout"`, `writeBytes` and
   `appendBytes` put the bytes out where `sys.screen.print` puts text, in order with it.
