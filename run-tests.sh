@@ -2772,6 +2772,21 @@ case "$fullrc $fullerr" in
     *) nope "a program that cannot write its output ends with $fullrc and says: $fullerr" ;;
 esac
 
+# a file that could not be written stops the program with 1 too: cp left an empty copy on a full disk
+cat > "$TMP/wfull.smplr" <<'SMPLR'
+writes "/dev/full"
+main(sys) {
+  sys.files.write("/dev/full", "words")
+  sys.screen.print("after")
+}
+SMPLR
+run_smplr "$TMP/wfull.smplr" > /dev/null 2>&1
+wferr="$("$TMP/run.bin" 2>&1)"; wfrc=$?
+case "$wfrc $wferr" in
+    "1 "*"could not write /dev/full"*) ok ;;
+    *) nope "a program whose file write fails ends with $wfrc and says: $wferr" ;;
+esac
+
 # --- summary ------------------------------------------------------------------
 echo "------------------------------------"
 echo "$pass passed, $fail failed"
