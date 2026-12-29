@@ -2787,6 +2787,29 @@ case "$wfrc $wferr" in
     *) nope "a program whose file write fails ends with $wfrc and says: $wferr" ;;
 esac
 
+# bytes come in from /dev/stdin as they are, and go out through /dev/stdout in order with text
+cat > "$TMP/bio.smplr" <<'SMPLR'
+reads "/dev/stdin"
+writes "/dev/stdout"
+main(sys) {
+  sys.screen.part("<")
+  while true {
+    b = sys.files.readBytesAt("/dev/stdin", 0, 3)
+    if b.length == 0 {
+      break
+    }
+    sys.files.appendBytes("/dev/stdout", b)
+  }
+  sys.screen.print(">")
+}
+SMPLR
+run_smplr "$TMP/bio.smplr" > /dev/null 2>&1 < /dev/null
+biogot="$(printf 'a\300\200b\000c' | "$TMP/run.bin" | od -An -c | tr -s ' ')"
+case "$biogot" in
+    " < a 300 200 b \0 c > \n") ok ;;
+    *) nope "bytes through /dev/stdin and /dev/stdout came out as: $biogot" ;;
+esac
+
 # --- summary ------------------------------------------------------------------
 echo "------------------------------------"
 echo "$pass passed, $fail failed"
