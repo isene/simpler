@@ -406,6 +406,8 @@ nothing at runtime.
 | `sys.files.wait(path)` | `Str` | `!IO` | waits until the file or folder at `path` changes; the changed name in a folder, `""` for a file; stops the program if `path` is not there |
 | `sys.files.rename(from, to)` | — | `!IO` | rename or move; the program stops if it cannot |
 | `sys.files.delete(path)` | — | `!IO` | delete a file or an empty folder; the program stops if it cannot |
+| `sys.files.touch(path)` | — | `!IO` | set the time of a file or folder to now, or make an empty file if none is there; the program stops if it cannot |
+| `sys.files.copyRights(from, to)` | — | `!IO` | give `to` the same rights as `from` (who may read, write and run it); the program stops if it cannot |
 | `sys.programs.run(name, args)` | `Str` | `!IO` | run another program with a `List[Str]` of arguments and give what it printed; the program stops if it fails |
 | `sys.programs.feed(name, args, text)` | `Str` | `!IO` | like `run`, with `text` as the program's standard input |
 | `sys.programs.output(name, args, text)` | `Str` | `!IO` | like `feed`, but a program that fails still gives what it printed, and this program goes on |

@@ -2377,6 +2377,21 @@ bytesout="$( cd "$TMP/mod" && SIMPLERC="$TMP/seedc" XDG_CACHE_HOME="$TMP/cache" 
 if [ "$bytesout" = 'bytesat2.smplr:3: readBytesAt takes a path, the place to start at and how many bytes, both whole numbers' ]; then ok; else nope "readBytesAt with a text for a place (got: $bytesout)"; fi
 bytesout="$( cd "$TMP/mod" && SIMPLERC="$TMP/seedc" XDG_CACHE_HOME="$TMP/cache" "$OLDPWD/simpler" what bytesat.smplr 2>&1 | grep -c 'reads bytes of "in.bin"' )"
 if [ "$bytesout" -ge 1 ]; then ok; else nope "what names a file read in parts"; fi
+# touch and copyRights: a file's time and who may use it.
+cat > "$TMP/mod/touch.smplr" <<'TOUCH'
+reads "./"
+writes "./"
+main(sys) {
+  sys.files.touch("t-new")
+  sys.files.touch("t-old")
+  sys.files.copyRights("t-from", "t-new")
+  sys.screen.print(sys.files.exists("t-new"))
+  sys.files.touch("nodir/x")
+}
+TOUCH
+bytesout="$( cd "$TMP/mod" && rm -f t-new && : > t-from && chmod 751 t-from && : > t-old && touch -d 2020-01-01 t-old && SIMPLERC="$TMP/seedc" XDG_CACHE_HOME="$TMP/cache" "$OLDPWD/simpler" run touch.smplr 2>&1 | tr '\n' '~'; stat -c '%a %s' t-new; [ "$(stat -c %Y t-old)" -gt 1700000000 ] && echo now )"
+if [ "$bytesout" = 'touch.smplr:8: could not touch "nodir/x": No such file or directory~true~751 0
+now' ]; then ok; else nope "touch and copyRights (got: $bytesout)"; fi
 printf 'writes "./"\nmain(sys) {\n  sys.files.writeBytes("o2.bin", [1, 300])\n}\n' > "$TMP/mod/bytes2.smplr"
 bytesout="$( cd "$TMP/mod" && SIMPLERC="$TMP/seedc" XDG_CACHE_HOME="$TMP/cache" "$OLDPWD/simpler" run bytes2.smplr 2>&1; ls o2.bin 2>/dev/null )"
 if [ "$bytesout" = 'bytes2.smplr:3: a byte is a number from 0 to 255, but place 1 has 300' ]; then ok; else nope "a byte out of range (got: $bytesout)"; fi

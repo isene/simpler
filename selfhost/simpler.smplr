@@ -539,6 +539,8 @@ main(sys) {
   sys.screen.print("int simpler_unwritten(const char* p); long simpler_exists(long path) { struct stat st; return stat((const char*)(intptr_t)path, &st) == 0 && !simpler_unwritten((const char*)(intptr_t)path); }")
   sys.screen.print("long simpler_rename(long a, long b, long line) { if (simpler_would(\"rename\", (const char*)(intptr_t)a, \"to\", (const char*)(intptr_t)b)) return 0; simpler_keep((const char*)(intptr_t)a); simpler_keep((const char*)(intptr_t)b); if (rename((const char*)(intptr_t)a, (const char*)(intptr_t)b) != 0) { fprintf(stderr, \"%s: could not rename \\\"%s\\\": %s\\n\", simpler_at(line), (const char*)(intptr_t)a, strerror(errno)); exit(1); } return 0; }")
   sys.screen.print("long simpler_delete(long a, long line) { if (simpler_would(\"delete\", (const char*)(intptr_t)a, 0, 0)) return 0; simpler_keep((const char*)(intptr_t)a); if (remove((const char*)(intptr_t)a) != 0) { fprintf(stderr, \"%s: could not delete \\\"%s\\\": %s\\n\", simpler_at(line), (const char*)(intptr_t)a, strerror(errno)); exit(1); } return 0; }")
+  sys.screen.print("long simpler_touch(long a, long line) { const char *p = (const char*)(intptr_t)a; if (simpler_would(\"touch\", p, 0, 0)) return 0; if (utimensat(-100, p, 0, 0) == 0) return 0; if (errno == ENOENT) { FILE *f = fopen(p, \"ab\"); if (f) { fclose(f); return 0; } } fprintf(stderr, \"%s: could not touch \\\"%s\\\": %s\\n\", simpler_at(line), p, strerror(errno)); exit(1); }")
+  sys.screen.print("long simpler_rights(long a, long b, long line) { const char *p = (const char*)(intptr_t)a, *q = (const char*)(intptr_t)b; struct stat st; if (simpler_would(\"give the rights of\", p, \"to\", q)) return 0; if (stat(p, &st) != 0 || chmod(q, st.st_mode & 07777) != 0) { fprintf(stderr, \"%s: could not set who may use \\\"%s\\\": %s\\n\", simpler_at(line), q, strerror(errno)); exit(1); } return 0; }")
   sys.screen.print(mayTable("simpler_rd", prog.reads))
   sys.screen.print(mayTable("simpler_wr", prog.writes))
   sys.screen.print(mayTable("simpler_rn", prog.runs))
@@ -1583,6 +1585,12 @@ whatMethod(recv : Expr, name : Str, args : List[Expr], fn : Str, w : What, sigs 
     }
     if name == "delete" {
       whatAdd(w, "files", "deletes ".concat(whatPath(args.at(0))), fn)
+    }
+    if name == "touch" {
+      whatAdd(w, "files", "makes or sets the time of ".concat(whatPath(args.at(0))), fn)
+    }
+    if name == "copyRights" {
+      whatAdd(w, "files", "sets who may use ".concat(whatPath(args.at(1))), fn)
     }
     if name == "send" {
       whatAdd(w, "mail", "sends to ".concat(whatPath(args.at(0)).replace("a path", "an address")), fn)
@@ -5185,7 +5193,7 @@ effMethodE(recv : Expr, name : Str, args : List[Expr], used : List[Str], ctx : C
   if name == "write" {
     used.push("IO")
   }
-  if (name == "append") || (name == "list") || (name == "exists") || (name == "wait") || (name == "rename") || (name == "delete") {
+  if (name == "append") || (name == "list") || (name == "exists") || (name == "wait") || (name == "rename") || (name == "delete") || (name == "touch") || (name == "copyRights") {
     used.push("IO")
   }
   if (name == "push") || (name == "set") || (name == "remove") || isSetField(name) {
@@ -6086,7 +6094,7 @@ capNeed(name : Str) : Str {
   if (name == "print") || (name == "part") || (name == "error") {
     r = "Screen"
   }
-  if (name == "read").or(name == "write").or(name == "readBytes").or(name == "readBytesAt").or(name == "writeBytes").or(name == "appendBytes").or(name == "append").or(name == "list").or(name == "exists").or(name == "wait").or(name == "rename").or(name == "delete") {
+  if (name == "read").or(name == "write").or(name == "readBytes").or(name == "readBytesAt").or(name == "writeBytes").or(name == "appendBytes").or(name == "append").or(name == "list").or(name == "exists").or(name == "wait").or(name == "rename").or(name == "delete").or(name == "touch").or(name == "copyRights") {
     r = "Files"
   }
   if name == "send" {
@@ -6292,10 +6300,10 @@ checkSysField(t : Str, fld : Str, ctx : Ctx) : Int {
 // How many values a built-in method takes; -1 for a name that is no method.
 methodArgs(name : Str) : Int {
   r = 0 - 1
-  if isTextMethod(name) || (name == "print") || (name == "read") || (name == "list") || (name == "exists") || (name == "wait") || (name == "sleep") || (name == "delete") || (name == "remove") || (name == "bitAnd") || (name == "bitOr") || (name == "bitXor") || (name == "shl") || (name == "shr") || (name == "fetch") || (name == "reach") || (name == "part") || (name == "error") || (name == "atan2") || (name == "pow") || (name == "atan2_c") || (name == "pow_c") || (name == "readBytes") || (name == "floatAt") || (name == "secsOf") || (name == "date") || (name == "var") || (name == "mod") || (name == "atan2") || (name == "get") || (name == "has") || (name == "ge") || (name == "le") || (name == "and") || (name == "or") || (name == "send") || (name == "request") || (name == "end") || (name == "parallel") {
+  if isTextMethod(name) || (name == "print") || (name == "read") || (name == "list") || (name == "exists") || (name == "wait") || (name == "sleep") || (name == "delete") || (name == "touch") || (name == "remove") || (name == "bitAnd") || (name == "bitOr") || (name == "bitXor") || (name == "shl") || (name == "shr") || (name == "fetch") || (name == "reach") || (name == "part") || (name == "error") || (name == "atan2") || (name == "pow") || (name == "atan2_c") || (name == "pow_c") || (name == "readBytes") || (name == "floatAt") || (name == "secsOf") || (name == "date") || (name == "var") || (name == "mod") || (name == "atan2") || (name == "get") || (name == "has") || (name == "ge") || (name == "le") || (name == "and") || (name == "or") || (name == "send") || (name == "request") || (name == "end") || (name == "parallel") {
     r = 1
   }
-  if (name == "setVar") || (name == "slice") || (name == "replace") || (name == "write") || (name == "append") || (name == "rename") || (name == "set") || (name == "run") || (name == "status") || (name == "start") || (name == "try") || (name == "post") || (name == "fetchWith") || (name == "dateAs") || (name == "writeBytes") || (name == "appendBytes") || (name == "textAt") || (name == "intAt") || (name == "findByte") || (name == "reReplace") || (name == "reply") || (name == "drive") || (name == "press") || (name == "shown") {
+  if (name == "setVar") || (name == "slice") || (name == "replace") || (name == "write") || (name == "append") || (name == "rename") || (name == "copyRights") || (name == "set") || (name == "run") || (name == "status") || (name == "start") || (name == "try") || (name == "post") || (name == "fetchWith") || (name == "dateAs") || (name == "writeBytes") || (name == "appendBytes") || (name == "textAt") || (name == "intAt") || (name == "findByte") || (name == "reReplace") || (name == "reply") || (name == "drive") || (name == "press") || (name == "shown") {
     r = 2
   }
   if (name == "feed") || (name == "output") || (name == "send") || (name == "readBytesAt") {
@@ -6577,6 +6585,15 @@ emitMethod0(recv : Expr, name : Str, args : List[Expr], ctx : Ctx) : Str !Mut {
   if name == "delete" {
     mayCheck(args.at(0), ctx.sigs.writes, "write", "writes", ctx)
     r = "simpler_delete(simpler_may(".concat(emitExpr(args.at(0), ctx)).concat(", simpler_wr, ").concat(ln).concat(", \"write\"), ").concat(ln).concat(")")
+  }
+  if name == "touch" {
+    mayCheck(args.at(0), ctx.sigs.writes, "write", "writes", ctx)
+    r = "simpler_touch(simpler_may(".concat(emitExpr(args.at(0), ctx)).concat(", simpler_wr, ").concat(ln).concat(", \"write\"), ").concat(ln).concat(")")
+  }
+  if name == "copyRights" {
+    mayCheck(args.at(0), ctx.sigs.reads, "read", "reads", ctx)
+    mayCheck(args.at(1), ctx.sigs.writes, "write", "writes", ctx)
+    r = "simpler_rights(simpler_may(".concat(emitExpr(args.at(0), ctx)).concat(", simpler_rd, ").concat(ln).concat(", \"read\"), simpler_may(").concat(emitExpr(args.at(1), ctx)).concat(", simpler_wr, ").concat(ln).concat(", \"write\"), ").concat(ln).concat(")")
   }
   if name == "split" {
     r = "s_split(".concat(recvC).concat(", ").concat(emitExpr(args.at(0), ctx)).concat(")")
