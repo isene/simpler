@@ -2,7 +2,7 @@
 # Assemble the Simpler book for the `library` TUI and the `books` phone app.
 # Combines SPEC.md + PLAN.md + DESIGN.md into one Markdown book under
 # ~/.library/books/<id>/book.md and registers it in ~/.library/catalog.json.
-# Re-run after editing any source; Syncthing carries it to the phone.
+# Re-run after editing any source; ferry carries it to the phone.
 # Close the `library` app first so it doesn't overwrite the catalog.
 set -e
 DIR="$(cd "$(dirname "$0")" && pwd)"
